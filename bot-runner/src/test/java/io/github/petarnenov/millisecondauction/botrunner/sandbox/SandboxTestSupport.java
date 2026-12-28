@@ -3,12 +3,13 @@ package io.github.petarnenov.millisecondauction.botrunner.sandbox;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyFailure;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyInput;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyJob;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyMemory;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyResult;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategySource;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyFailure;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyInput;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyJob;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyLimits;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyMemory;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyResult;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategySource;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -24,7 +25,7 @@ import java.util.concurrent.TimeUnit;
 /** Inputs, strategies and assertions of the sandbox tests. */
 final class SandboxTestSupport {
 
-  static final long STATEMENT_LIMIT = SandboxLimits.DEFAULT.statements();
+  static final long STATEMENT_LIMIT = StrategyLimits.DEFAULT.statements();
 
   private SandboxTestSupport() {}
 
@@ -59,7 +60,7 @@ final class SandboxTestSupport {
 
   static StrategyResult decide(StrategySandbox sandbox, StrategySource source)
       throws InterruptedException {
-    return sandbox.decide(source, input());
+    return sandbox.decide(source, input(), StrategyLimits.DEFAULT);
   }
 
   static StrategyResult.Decided decided(StrategySandbox sandbox, StrategySource source)

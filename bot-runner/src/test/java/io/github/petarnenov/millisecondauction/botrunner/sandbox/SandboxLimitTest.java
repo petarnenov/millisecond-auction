@@ -14,10 +14,11 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyFailure;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyMemory;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyResult;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategySource;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyFailure;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyLimits;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyMemory;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyResult;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategySource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
@@ -31,8 +32,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Timeout(value = 2, unit = TimeUnit.MINUTES)
 class SandboxLimitTest {
 
-  @AutoClose
-  private static final StrategySandbox SANDBOX = new StrategySandbox(SandboxLimits.DEFAULT);
+  @AutoClose private static final StrategySandbox SANDBOX = new StrategySandbox();
 
   private static final int REPETITIONS = 5;
   private static final int YIELDS = 5_000;
@@ -60,7 +60,7 @@ class SandboxLimitTest {
   void stopsAnEndlessLoopAtTheStatementLimit(String name) throws InterruptedException {
     assertEquals(
         new MeteredResult(stoppedWithTheWholeCharge(), STATEMENT_LIMIT),
-        SANDBOX.execute(fixture("loop/" + name), input()));
+        SANDBOX.execute(fixture("loop/" + name), input(), StrategyLimits.DEFAULT));
   }
 
   // These allocate so much per statement that memory stops them first, at a varying raw count.
@@ -122,7 +122,8 @@ class SandboxLimitTest {
 
   @Test
   void continuesAtTheRealCountWhenABuiltInReactionExhaustsTheStack() throws InterruptedException {
-    var metered = SANDBOX.execute(fixture("stack/built-in-reaction"), input());
+    var metered =
+        SANDBOX.execute(fixture("stack/built-in-reaction"), input(), StrategyLimits.DEFAULT);
 
     var decided = new StrategyResult.Decided(List.of(), StrategyMemory.NONE, REACTION_COUNT);
     assertEquals(new MeteredResult(decided, REACTION_COUNT), metered);
@@ -132,7 +133,7 @@ class SandboxLimitTest {
   @ValueSource(
       strings = {"array-fill", "array-from", "bigint-growth", "caught-in-loop", "last-built-in"})
   void stopsMemoryExhaustionWithTheWholeCharge(String name) throws InterruptedException {
-    var metered = SANDBOX.execute(fixture("memory/" + name), input());
+    var metered = SANDBOX.execute(fixture("memory/" + name), input(), StrategyLimits.DEFAULT);
 
     assertEquals(stoppedWithTheWholeCharge(), metered.result());
     assertTrue(metered.countAtStop() < STATEMENT_LIMIT, metered.toString());

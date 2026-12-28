@@ -14,4 +14,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "millisecond-auction"
 
-include("engine", "api", "bot-runner")
+include("engine", "runner-protocol", "api", "bot-runner")

@@ -1,8 +1,9 @@
 package io.github.petarnenov.millisecondauction.botrunner.sandbox;
 
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyInput;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyJob;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategySource;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyInput;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyJob;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyLimits;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategySource;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.graalvm.polyglot.Context;
@@ -54,17 +55,17 @@ final class HardenedContext implements AutoCloseable {
       """;
 
   private final Context context;
-  private final SandboxLimits limits;
+  private final StrategyLimits limits;
   private final Value captured;
 
-  private HardenedContext(Context context, SandboxLimits limits) {
+  private HardenedContext(Context context, StrategyLimits limits) {
     this.context = context;
     this.limits = limits;
     this.captured =
         context.eval(Source.newBuilder("js", PRELUDE, "prelude.js").internal(true).buildLiteral());
   }
 
-  static HardenedContext open(Engine engine, SandboxLimits limits) {
+  static HardenedContext open(Engine engine, StrategyLimits limits) {
     // Host class lookup stays unset: setting any filter makes the global Java appear.
     Context context =
         Context.newBuilder("js")

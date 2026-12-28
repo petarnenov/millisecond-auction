@@ -8,6 +8,7 @@ import static io.github.petarnenov.millisecondauction.botrunner.sandbox.SandboxT
 import static io.github.petarnenov.millisecondauction.botrunner.sandbox.SandboxTestSupport.input;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyLimits;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -27,8 +28,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Timeout(value = 2, unit = TimeUnit.MINUTES)
 class StatementCountTest {
 
-  @AutoClose
-  private static final StrategySandbox SANDBOX = new StrategySandbox(SandboxLimits.DEFAULT);
+  @AutoClose private static final StrategySandbox SANDBOX = new StrategySandbox();
 
   private static final int COLD_RUNS = 3;
   private static final int WARM_RUNS = 20;
@@ -103,7 +103,7 @@ class StatementCountTest {
   private static List<Counts> measure(String name) throws InterruptedException, ExecutionException {
     List<Counts> cold = new ArrayList<>();
     for (int run = 0; run < COLD_RUNS; run++) {
-      try (var fresh = new StrategySandbox(SandboxLimits.DEFAULT)) {
+      try (var fresh = new StrategySandbox()) {
         cold.add(count(fresh, name));
       }
     }
@@ -125,7 +125,7 @@ class StatementCountTest {
   }
 
   private static Counts count(StrategySandbox runner, String name) throws InterruptedException {
-    return Counts.of(runner.execute(fixture(name), input()));
+    return Counts.of(runner.execute(fixture(name), input(), StrategyLimits.DEFAULT));
   }
 
   private static void report(String name, String kind, List<Counts> runs) {

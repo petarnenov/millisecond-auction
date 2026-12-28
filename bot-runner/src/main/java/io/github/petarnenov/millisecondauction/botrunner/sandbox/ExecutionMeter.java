@@ -1,6 +1,7 @@
 package io.github.petarnenov.millisecondauction.botrunner.sandbox;
 
 import com.sun.management.ThreadMXBean;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyLimits;
 import java.lang.management.ManagementFactory;
 import java.util.concurrent.atomic.AtomicReference;
 import org.graalvm.polyglot.PolyglotException;
@@ -29,14 +30,14 @@ final class ExecutionMeter {
   private static final ThreadMXBean THREADS = (ThreadMXBean) ManagementFactory.getThreadMXBean();
   private static final long NOT_STARTED = -1;
 
-  private final SandboxLimits limits;
+  private final StrategyLimits limits;
   private final AtomicReference<Limit> exceeded = new AtomicReference<>();
   private volatile long allocationStart = NOT_STARTED;
   private long statements;
   private int depth;
   private boolean errorLeftStrategy;
 
-  ExecutionMeter(SandboxLimits limits) {
+  ExecutionMeter(StrategyLimits limits) {
     this.limits = limits;
   }
 

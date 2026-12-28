@@ -6,9 +6,9 @@ import static io.github.petarnenov.millisecondauction.botrunner.sandbox.SandboxT
 import static io.github.petarnenov.millisecondauction.botrunner.sandbox.SandboxTestSupport.fixture;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyFailure;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyResult;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategySource;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyFailure;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyResult;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategySource;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,8 +25,7 @@ import org.junit.jupiter.api.io.TempDir;
 @Timeout(value = 2, unit = TimeUnit.MINUTES)
 class SandboxEscapeTest {
 
-  @AutoClose
-  private static final StrategySandbox SANDBOX = new StrategySandbox(SandboxLimits.DEFAULT);
+  @AutoClose private static final StrategySandbox SANDBOX = new StrategySandbox();
 
   private static final int HOST_NAME_LOOKUPS = 9 * 3;
   private static final String MODULE_PATH = "MODULE_PATH";

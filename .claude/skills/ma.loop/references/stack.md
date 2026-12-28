@@ -1,10 +1,10 @@
 # millisecond-auction stack reference
 
-Verified from repository files on 2026-12-28. The repository holds `INTENT.md`, this delivery package, the auction
-engine, the strategy sandbox and a building skeleton of the rest: a Gradle build with three Java modules and one npm
-project. No CI workflow, container file or database exists. Everything marked "planned" is a proposal of `INTENT.md`, not
-a working fact. The first run that adds a component replaces the matching planned row or `TODO(target)` with the verified
-fact and its source file.
+Verified from repository files on 2026-12-29. The repository holds `INTENT.md`, this delivery package, the auction
+engine, the bot runner with its protocol and a building skeleton of the rest: a Gradle build with four Java modules and
+one npm project. No CI workflow, container file or database exists. Everything marked "planned" is a proposal of
+`INTENT.md`, not a working fact. The first run that adds a component replaces the matching planned row or `TODO(target)`
+with the verified fact and its source file.
 
 ## Repository and architecture
 
@@ -17,14 +17,16 @@ fact and its source file.
 | Component      | Directory     | Package      | Role                                                                                                  | Status   |
 | -------------- | ------------- | ------------ | ----------------------------------------------------------------------------------------------------- | -------- |
 | Auction engine | `engine/`     | `.engine`    | pure Java module without Micronaut: rounds, clearing price, fees, seeded ties, event log, standings   | built    |
-| API            | `api/`        | `.api`       | Micronaut service: strategies, matches, tournaments, leaderboard, event log, WebSocket streaming      | skeleton |
-| Bot runner     | `bot-runner/` | `.botrunner` | separate process that executes strategies; no network, no secrets, no database, CPU and memory limits | sandbox built, process planned |
+| API            | `api/`        | `.api`       | Micronaut service: strategies, matches, tournaments, leaderboard, event log, WebSocket streaming      | runner adapter built, the rest skeleton |
+| Runner protocol | `runner-protocol/` | `.runnerprotocol` | strategy contract types and the messages between the API and the bot runner                  | built    |
+| Bot runner     | `bot-runner/` | `.botrunner` | separate process that executes strategies; no network, no secrets, no database, CPU and memory limits | process built, container limits planned |
 | React app      | `frontend/`   | none         | editor, live arena, replay; one reducer turns events into scene state                                 | skeleton |
 | PostgreSQL     | TODO(target)  | none         | behind the API only                                                                                   | planned  |
 
-- Dependencies between modules: `api` depends on `engine`. `engine` depends on nothing: `:engine:verifyEnginePurity`, part
-  of `check`, fails when its production classpath or annotation processors hold any dependency, or when those of its
-  tests hold Micronaut, another module or a local file.
+- Dependencies between modules: `api` depends on `engine` and `runner-protocol`, `bot-runner` on `runner-protocol`. No
+  module depends on `bot-runner`; the API tests only start its installed distribution. `runner-protocol` depends on
+  nothing. `engine` depends on nothing: `:engine:verifyEnginePurity`, part of `check`, fails when its production classpath
+  or annotation processors hold any dependency, or when those of its tests hold Micronaut, another module or a local file.
 - There is no ADR directory. The design record is `INTENT.md`.
 
 ## Toolchain
@@ -122,11 +124,26 @@ From INTENT §9 unless noted:
 ## Contracts
 
 - Planned REST and WebSocket operations: the table of INTENT §8.
-- Strategy contract: INTENT §5, as Java types in `.botrunner.strategy`. Runner protocol: TODO(target).
+- Strategy contract: INTENT §5, as Java types in `.runnerprotocol.strategy`.
+- Runner protocol, version 1, written by `RequestCodec` and `ResponseCodec` in `.runnerprotocol.message`: one connection to
+  a Unix domain socket carries one request and one response. Numbers are big-endian; a text is its length in UTF-16 units
+  as an int, then the units; an optional amount is a boolean, then the long when present.
+  - Request: version byte; limits (statements and allocated bytes as longs; call depth, source, `bids` and `memory` length
+    as ints); source text; round (int), credits (long), cores (int); job count, then id, remaining and deadline (ints) and
+    reward (long) per job; optional last clearing price; memory text.
+  - Response: version byte; kind byte. Kind 1, decided: bid count, then job (int) and price (long) per bid; memory text;
+    executed statements (long). Kind 2, failed: reason byte (1 `INVALID_OUTPUT`, 2 `EXCEPTION`, 3 `LIMIT_EXCEEDED`);
+    executed statements (long).
+  - Both readers check every length and count; a request holds at most 100,000 jobs. A request that is
+    malformed or has a limit above `StrategyLimits.DEFAULT` gets no response: the runner closes the connection.
+- `RunnerDecisionPort` in `.api.adapter.out.runner` is the decision port of one match and keeps the memory of its bots. A
+  typed failure is a failed turn. An answer that stays unknown (crash, malformed response, failed start, or not all answers
+  within the safety stop of 10 seconds per round) ends the runner process and throws `MatchVoidedException`. An amount above
+  2^53 - 1 throws the same exception before the runner is asked.
 - Strategy sandbox, `StrategySandbox` in `.botrunner.sandbox`: `decide` runs one call in a fresh script context without
   host access, clock or randomness and returns `Decided` or `Failed` with the number of executed statements. `Failed` has a
   reason only, never an error text: `INVALID_OUTPUT`, `EXCEPTION` or `LIMIT_EXCEEDED`.
-- Limits of one call (`SandboxLimits.DEFAULT`): 100,000 statements, 256 MB allocated memory, call depth 1,000, source of
+- Limits of one call (`StrategyLimits.DEFAULT`): 100,000 statements, 256 MB allocated memory, call depth 1,000, source of
   65,536 characters, `bids` of 16,384 and `memory` of 4,096 characters as JSON text. Inside the language a string over
   65,536 characters or a typed array over 1,000,000 elements is a RangeError that the strategy can catch.
 - Two provisional deviations from INTENT, accepted for issue #4:
@@ -186,7 +203,14 @@ The charged count was identical in every run. The counted statements varied only
 
 ## Runtime
 
-- The sandbox needs at least 512 MB of heap for one call and about 256 MB more for each further concurrent call.
+- Start of the bot runner, after `./gradlew :bot-runner:installDist`: `<absolute java> --enable-native-access=ALL-UNNAMED
+  --sun-misc-unsafe-memory-access=allow -cp '<install>/lib/*'
+  io.github.petarnenov.millisecondauction.botrunner.BotRunnerApplication <socket path>`, where `<install>` is
+  `bot-runner/build/install/bot-runner`. `RunnerHost` starts it with an empty environment. It prints `READY` when it
+  accepts connections and ends with its parent process, unless the parent ends before the runner has looked it up at its
+  start. A socket path has a limit of about 104 characters.
+- The bot runner refuses to start with less than 512 MB of heap. It runs min(processors, (maximum heap - 256 MB) / 256 MB)
+  calls at once and holds 256 waiting calls. Closing a connection does not cancel its call; only the end of the process does.
 - Error tracking is optional. The API reads `ARGUSLOG_DSN` and `GIT_SHA` (release) from its environment; the frontend
   build reads `VITE_ARGUSLOG_DSN` and `VITE_APP_RELEASE`, locally from the ignored `frontend/.env.local`. Without a DSN
   it is off. The engine and the bot runner never get it.
