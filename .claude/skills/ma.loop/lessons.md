@@ -13,6 +13,8 @@ One row per completed run. Numbers come from the run log, never from estimates.
 
 | date | run log | tier | loop ver | delegations | attempts ≥2 | rejected reports | blocking review | gate amends | tokens | wall-clock | lessons (filed / applied / validated / reverted) | fix loops |
 | ---- | ------- | ---- | -------- | ----------- | ----------- | ---------------- | --------------- | ----------- | ------ | ---------- | ------------------------------------------------ | --------- |
+| 2026-12-28 | .claude/goal-runs/20261228T191428Z-intake-baseline.md | LOW | ma.loop@2026-12-28.1 | 0 | 0 | 0 | 0 | 0 | unavailable | 2 min | 0 / 0 / 0 / 0 | 0 |
+| 2026-12-28 | .claude/goal-runs/20261228T191631Z-1-scaffold.md | HIGH | ma.loop@2026-12-28.1 | 5 | 0 | 0 | 0 | 0 | 395168 reported by the agents | 27 min to the G2 request | 0 / 0 / 0 / 0 | 1 |
 
 ## Lessons
 

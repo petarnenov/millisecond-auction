@@ -1,43 +1,68 @@
 # millisecond-auction stack reference
 
-Verified from repository files on 2026-12-28. The repository holds only `INTENT.md` and this delivery package: no
-source, build manifest, lockfile, CI workflow, container file or tests exist. Everything marked "planned" is a proposal
-of `INTENT.md`, not a working fact. The first run that adds a component replaces the matching planned row or
-`TODO(target)` with the verified fact and its source file.
+Verified from repository files on 2026-12-28. The repository holds `INTENT.md`, this delivery package and a building
+skeleton: a Gradle build with three Java modules and one npm project. No product behavior, CI workflow, container file
+or database exists. Everything marked "planned" is a proposal of `INTENT.md`, not a working fact. The first run that adds
+a component replaces the matching planned row or `TODO(target)` with the verified fact and its source file.
 
 ## Repository and architecture
 
 - millisecond-auction: a browser arena where bots bid against each other for CPU time. Lab project, one local player.
   Remote: `github.com/petarnenov/millisecond-auction`, default branch `main`.
-- Planned components (INTENT §7). Directory, module and package names are TODO(target):
+- Components (INTENT §7). "Skeleton" means that the module builds but holds no product behavior. The Java base package is
+  `io.github.petarnenov.millisecondauction`; the package column names the part below it.
 
-| Component      | Role                                                                                                       | Status  |
-| -------------- | ---------------------------------------------------------------------------------------------------------- | ------- |
-| Auction engine | pure Java module without Micronaut: rounds, clearing price, fees, seeded ties, event creation              | planned |
-| API            | Micronaut service: strategies, matches, tournaments, leaderboard, event log, WebSocket streaming           | planned |
-| Bot runner     | separate process that executes strategies; no network, no secrets, no database, CPU and memory limits      | planned |
-| React app      | editor, live arena, replay; one reducer turns events into scene state                                      | planned |
-| PostgreSQL     | behind the API only                                                                                        | planned |
+| Component      | Directory     | Package      | Role                                                                                                  | Status   |
+| -------------- | ------------- | ------------ | ----------------------------------------------------------------------------------------------------- | -------- |
+| Auction engine | `engine/`     | `.engine`    | pure Java module without Micronaut: rounds, clearing price, fees, seeded ties, event creation         | skeleton |
+| API            | `api/`        | `.api`       | Micronaut service: strategies, matches, tournaments, leaderboard, event log, WebSocket streaming      | skeleton |
+| Bot runner     | `bot-runner/` | `.botrunner` | separate process that executes strategies; no network, no secrets, no database, CPU and memory limits | skeleton |
+| React app      | `frontend/`   | none         | editor, live arena, replay; one reducer turns events into scene state                                 | skeleton |
+| PostgreSQL     | TODO(target)  | none         | behind the API only                                                                                   | planned  |
 
+- Dependencies between modules: `api` depends on `engine`. `engine` depends on nothing: `:engine:verifyEnginePurity`, part
+  of `check`, fails when its production classpath or annotation processors hold any dependency, or when those of its
+  tests hold Micronaut, another module or a local file.
 - There is no ADR directory. The design record is `INTENT.md`.
 
 ## Toolchain
 
-| Area               | Planned choice (INTENT §7)                                                   | Version       |
-| ------------------ | ---------------------------------------------------------------------------- | ------------- |
-| Backend            | Java, Micronaut, Micronaut Data, Flyway, WebSocket, Micrometer               | Java 25; rest TODO(target) |
-| Strategy execution | GraalJS, host access disabled, statement limit                               | TODO(target)  |
-| Frontend           | React, TypeScript, Vite, React Three Fiber, custom shaders, Monaco Editor    | TODO(target)  |
-| Local run          | Docker Compose, one command                                                  | TODO(target)  |
-| Java build tool    | not stated                                                                   | TODO(target)  |
-| JS package manager | not stated                                                                   | TODO(target)  |
-| Test libraries     | not stated                                                                   | TODO(target)  |
+| Area               | Choice                                                                       | Version and source |
+| ------------------ | ---------------------------------------------------------------------------- | ------------------ |
+| Java               | Gradle toolchain; the JDK on `PATH` has the same major version               | 25, `gradle/libs.versions.toml` |
+| Java build tool    | Gradle wrapper, Kotlin DSL                                                   | 9.9.4, `gradle/wrapper/gradle-wrapper.properties` |
+| Backend            | Micronaut with Netty, Micronaut Serialization, Logback                       | platform 5.2.11, Gradle plugin 5.1.0, `gradle/libs.versions.toml` |
+| Backend, planned   | Micronaut Data, Flyway, WebSocket, Micrometer                                | TODO(target)       |
+| Java format        | Spotless with google-java-format; ktlint for the Gradle scripts              | 8.12.0, 2.0.0 and 1.8.0, `gradle/libs.versions.toml` |
+| Java tests         | JUnit, Micronaut Test                                                        | 6.1.3 in `gradle/libs.versions.toml`; Micronaut Test from the platform |
+| Strategy execution | GraalJS, host access disabled, statement limit (planned)                     | TODO(target)       |
+| JS package manager | npm with `package-lock.json`                                                 | the npm of the Node.js in use |
+| Node.js            | runs the frontend tools; npm refuses to install with another                        | `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0`, `frontend/package.json` |
+| Frontend           | React, TypeScript, Vite                                                      | 19.3.1, 6.0.3 and 8.4.6, `frontend/package.json` |
+| Frontend, planned  | React Three Fiber, custom shaders, Monaco Editor                             | TODO(target)       |
+| Frontend checks    | Prettier, ESLint with typescript-eslint                                      | 3.10.3, 10.17.0 and 8.78.0, `frontend/package.json` |
+| Frontend tests     | Vitest, jsdom, Testing Library for React                                     | 5.1.2, 31.3.0 and 16.3.3, `frontend/package.json` |
+| Local run          | Docker Compose, one command (planned)                                        | TODO(target)       |
 
+TypeScript stays below 6.1.0 because typescript-eslint 8.78.0 supports no later version.
 Node.js 18 or newer runs the delivery package scripts; Python 3 runs the Claude path guard.
 
 ## Commands
 
-Only these commands exist today. Run them from the repository root.
+These commands are verified. Run them from the repository root.
+
+| Purpose                 | Java                                            | Frontend                                   |
+| ----------------------- | ----------------------------------------------- | ------------------------------------------ |
+| Install                 | none, the wrapper downloads Gradle              | `npm ci --prefix frontend`                 |
+| Build and test          | `./gradlew build`                               | `npm run verify --prefix frontend`         |
+| Format                  | `./gradlew spotlessApply`                       | `npm run format --prefix frontend`         |
+| Format check            | `./gradlew spotlessCheck`                       | `npm run format:check --prefix frontend`   |
+| Lint                    | `./gradlew testClasses` (javac, warnings fail)  | `npm run lint --prefix frontend`           |
+| Typecheck               | `./gradlew testClasses`                         | `npm run typecheck --prefix frontend`      |
+| Unit tests              | `./gradlew test`                                | `npm run test --prefix frontend`           |
+
+`./gradlew build` includes the format check, lint, engine purity and tests. `npm run verify` runs the format check, lint,
+typecheck, tests and the production build.
 
 | Purpose                 | Command                                                                       |
 | ----------------------- | ----------------------------------------------------------------------------- |
@@ -45,21 +70,17 @@ Only these commands exist today. Run them from the repository root.
 | Pre-flight              | `sh .claude/skills/ma.loop/scripts/ma-node.sh preflight.mjs --module all --host <host>` |
 | Render agent adapters   | `node .claude/skills/ma.loop/scripts/render-agents.mjs` (`--check` for drift) |
 
-TODO(target): install, format, lint, typecheck, build, unit, integration, end-to-end and run commands. The run that adds
-the first build manifest also:
-
-1. records its commands, versions and module paths here;
-2. adds the module rows and toolchain check to `scripts/preflight.mjs` (it reports `stale` until the `PROJECTS` table
-   is filled);
-3. checks that `.claude/hooks/path-guard.py` accepts the new build and test commands.
+TODO(target): integration, end-to-end and run commands. A run that adds a build manifest also records its commands,
+versions and path here, registers it in the `PROJECTS` table of `scripts/preflight.mjs` (pre-flight reports `stale` until
+then) and checks that `.claude/hooks/path-guard.py` accepts its commands.
 
 Final gates of the delivery loop, from the repository root of the settled change, in this order; skip a line only when
 the change touches none of its inputs and record that reason:
 
 1. Loop tooling tests, when the change touches `.claude/`, `.codex/`, `.agents/` or `.github/`
-2. TODO(target): format, lint and typecheck
-3. TODO(target): Java build and tests
-4. TODO(target): frontend tests and build
+2. Format, lint and typecheck: part of the commands of gates 3 and 4
+3. Java build and tests: `./gradlew build`
+4. Frontend tests and build: `npm run verify --prefix frontend`, after `npm ci --prefix frontend` in a fresh worktree
 5. TODO(target): end-to-end check, when a criterion needs that path
 
 A gate that does not exist yet is reported as `unavailable`, never as passed.
@@ -107,8 +128,8 @@ From INTENT §9 unless noted:
 ## Branches, commits and tracker
 
 - `main` is the only branch. Branch protection and Pull Request rules: TODO(target).
-- The history has one commit and no stated message rule; the package falls back to Conventional Commits.
-- Issue tracker: TODO(target). The remote is on GitHub, but no file names GitHub Issues, Jira or Confluence.
+- No file states a message rule; the package falls back to Conventional Commits.
+- Issue tracker: GitHub Issues of `petarnenov/millisecond-auction`. No Jira project or Confluence space is documented.
 
 ## Open product questions
 

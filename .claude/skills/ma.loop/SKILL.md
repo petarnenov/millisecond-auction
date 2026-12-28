@@ -17,7 +17,7 @@ hooks:
           command: 'f="$(git -C "${CLAUDE_PROJECT_DIR:-.}" rev-parse --show-toplevel 2>/dev/null)/.claude/skills/ma.loop/scripts/run-close-hook.mjs"; [ -f "$f" ] || exit 0; command -v node >/dev/null || { echo "ma.loop hook not run: node is not on PATH" >&2; exit 1; }; exec node "$f"'
 ---
 
-LOOP: ma.loop@2026-12-28.1
+LOOP: ma.loop@2026-12-28.2
 
 # MA Loop — millisecond-auction (browser arena where bots bid for CPU time)
 
@@ -37,11 +37,11 @@ browser pass; browser work requested by the user belongs in the task checklist a
 skill, without a separate verification agent.
 
 Stack facts (projects, layers, toolchain, commands, test layout, deployment) live in `references/stack.md`; read it
-at step 1 and quote the relevant rows in every brief instead of re-discovering them. The repository holds only the product
-intent (`INTENT.md`) and this package: no code, build manifest or CI exists yet. The planned parts are a pure Java 25
-auction engine, a Micronaut API with PostgreSQL, a separate bot runner process for hostile strategy code, and a
-React/TypeScript app. Their module names, versions and commands are `TODO(target)` until a run creates them; that run
-records the verified facts in `references/stack.md`, fills the `PROJECTS` table of `scripts/preflight.mjs` and never
+at step 1 and quote the relevant rows in every brief instead of re-discovering them. The repository holds the product
+intent (`INTENT.md`), this package and a building skeleton of the planned parts: a pure Java 25 auction engine, a
+Micronaut API, a separate bot runner process for hostile strategy code, and a React/TypeScript app. No product behavior,
+PostgreSQL or CI exists yet. What `references/stack.md` still marks `TODO(target)` stays open until a run creates it;
+that run records the verified facts there, keeps the `PROJECTS` table of `scripts/preflight.mjs` current and never
 invents a command. Read target docs and build files before treating any scaffold as product-ready; never present a stub
 or demo as production-ready.
 

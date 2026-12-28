@@ -3,8 +3,8 @@
 Read [INTENT.md](INTENT.md) first: it holds the purpose, the auction rules, the architecture and the open questions. This
 file adds the worktree rule, how the `ma` delivery package works and the boundaries.
 
-The repository has no code yet. Everything INTENT.md proposes is planned until a build file or source proves it; write
-`TODO(target)` instead of inventing a version, command or path.
+The repository holds a building skeleton without product behavior. Everything INTENT.md proposes is planned until a build
+file or source proves it; write `TODO(target)` instead of inventing a version, command or path.
 
 ## Worktree
 

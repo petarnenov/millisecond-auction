@@ -5,15 +5,15 @@ user-invocable: false
 globs: []
 ---
 
-RULEBOOK: ma-micronaut@2026-12-28.1
+RULEBOOK: ma-micronaut@2026-12-28.2
 
 # Production rules
 
 Apply these rules to production code of the auction engine, the Micronaut API, the bot runner and the React app. The
-product authority is `INTENT.md`; `AGENTS.md` and `INTENT.md` win over this book. The repository holds no code yet, so
-the rules describe the planned architecture and paths are named by component, not by directory. Versions, commands and
-open facts are in `.claude/skills/ma.loop/references/stack.md`. A rule marked "package default" comes from the delivery
-package, not from `INTENT.md`; the user may replace it.
+product authority is `INTENT.md`; `AGENTS.md` and `INTENT.md` win over this book. The repository holds only a
+building skeleton, so the rules describe the planned architecture and name paths by component; the directory of each
+component, versions, commands and open facts are in `.claude/skills/ma.loop/references/stack.md`. A rule marked
+"package default" comes from the delivery package, not from `INTENT.md`; the user may replace it.
 
 ## §K1. Architecture
 

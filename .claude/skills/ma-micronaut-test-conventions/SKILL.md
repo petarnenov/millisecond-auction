@@ -5,14 +5,14 @@ user-invocable: false
 globs: []
 ---
 
-RULEBOOK: ma-micronaut-tests@2026-12-28.1
+RULEBOOK: ma-micronaut-tests@2026-12-28.2
 
 # Test rules
 
 These rules cover tests of the auction engine, the Micronaut API, the bot runner and the React app. Production rules are
-in `ma-micronaut-conventions` (§K1–§K18). The required test subjects come from INTENT §11 and §12. The repository has no
-build yet: test libraries, directories, commands and coverage tools are TODO(target) in
-`.claude/skills/ma.loop/references/stack.md`, and the first run that creates them records them there.
+in `ma-micronaut-conventions` (§K1–§K18). The required test subjects come from INTENT §11 and §12. Test libraries,
+directories and commands are in `.claude/skills/ma.loop/references/stack.md`; what is still TODO(target) there, such as
+the coverage tool, is recorded by the run that creates it.
 
 ## §T1. Test layers and locations
 
