@@ -15,8 +15,8 @@ SHELL_WRITE = re.compile(
     r"(^|[^0-9&>])>{1,2}\s*(?!/dev/null|&))"
 )
 CD_PREFIX = r"^\s*(cd\s+\S+\s*&&\s*)?"
-# Read-only runners. TODO(target): add the build and test commands once
-# the repository has them; commands that match no write pattern pass anyway.
+# Read-only runners. The Gradle and npm commands of stack.md are not listed:
+# they match no write pattern, so the code and test roles may run them anyway.
 BUILD_RUNNER = re.compile(CD_PREFIX + r"(node\s+--test|git\s+(diff|log|show|status|rev-parse|ls-files))(?![\w-])")
 READONLY_GIT = re.compile(r"^\s*git\s+(diff|log|show|status|rev-parse|ls-files)\b[^;|&>]*$")
 SCRATCHPAD_COPY = re.compile(r"^\s*(cp\b|git\s+worktree\s+(add|remove|prune)\b)")

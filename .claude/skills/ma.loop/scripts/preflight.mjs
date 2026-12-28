@@ -39,9 +39,17 @@ const HOST_FILES = {
         '.agents/skills/ma.incremental.review/SKILL.md'],
     copilot: ['AGENTS.md', '.github/hooks/ma-loop.json', ...AGENTS.map((a) => `.github/agents/${a}.agent.md`)],
 };
-// One entry per project: name -> { dir, files }. The repository has no
-// build yet; the run that adds the first manifest fills this table.
-const PROJECTS = {};
+const VERSION_CATALOG = 'gradle/libs.versions.toml';
+const FRONTEND_MANIFEST = 'frontend/package.json';
+// One entry per project: name -> { dir, files }.
+const PROJECTS = {
+    build: { dir: '.', files: ['settings.gradle.kts', 'build.gradle.kts', 'gradle.properties', VERSION_CATALOG,
+        'gradlew', 'gradlew.bat', 'gradle/wrapper/gradle-wrapper.jar', 'gradle/wrapper/gradle-wrapper.properties'] },
+    engine: { dir: 'engine', files: ['build.gradle.kts'] },
+    api: { dir: 'api', files: ['build.gradle.kts'] },
+    'bot-runner': { dir: 'bot-runner', files: ['build.gradle.kts'] },
+    frontend: { dir: 'frontend', files: ['package.json', 'package-lock.json'] },
+};
 const BUILD_MANIFESTS = ['pom.xml', 'build.gradle', 'build.gradle.kts', 'package.json'];
 const VERSION_LINE = /^(?:RULEBOOK|LOOP|SYNC): (\S+)$/m;
 const REQUIRED_NODE_MAJOR = 18;
@@ -134,20 +142,76 @@ function checkNode(report) {
     }
 }
 
-// Without registered projects the report says so instead of implying a
-// verified stack, and an unregistered build manifest is a stale package.
+// The JDK and Node.js in use must match what the build files declare.
+function checkToolchain(root, report) {
+    const catalog = path.join(root, VERSION_CATALOG);
+    if (isFile(catalog)) {
+        checkJava(fs.readFileSync(catalog, 'utf8'), report);
+    }
+    const manifest = path.join(root, FRONTEND_MANIFEST);
+    if (isFile(manifest)) {
+        checkFrontendNode(parseJson(fs.readFileSync(manifest, 'utf8')), report);
+    }
+}
+
+function parseJson(text) {
+    try {
+        return JSON.parse(text);
+    } catch {
+        return null;
+    }
+}
+
+function checkJava(catalog, report) {
+    const declared = (catalog.match(/^java = "(\d+)"$/m) || [])[1] ?? 'nothing';
+    const run = spawnSync('java', ['-version'], { encoding: 'utf8' });
+    const installed = ((run.stderr || '').match(/version "(\d+)/) || [])[1] ?? 'missing';
+    if (installed === declared) {
+        report.checks.push(`TOOLCHAIN=OK java ${installed}`);
+    } else {
+        report.stale.push(`stale    java on PATH is ${installed}; ${VERSION_CATALOG} declares java ${declared}`);
+    }
+}
+
+function checkFrontendNode(manifest, report) {
+    if (manifest === null) {
+        report.stale.push(`stale    ${FRONTEND_MANIFEST} is not valid JSON`);
+        return;
+    }
+    const range = manifest.engines?.node ?? 'nothing';
+    const running = process.versions.node;
+    if (satisfies(running, range)) {
+        report.checks.push(`TOOLCHAIN=OK node ${running}`);
+    } else {
+        report.stale.push(`stale    node is ${running}; ${FRONTEND_MANIFEST} declares node ${range}`);
+    }
+}
+
+// Supports the two forms that engines.node uses: ^a.b.c and >=a.b.c.
+function satisfies(version, range) {
+    return range.split('||').map((part) => part.trim()).some((part) => {
+        const [, operator, minimum] = part.match(/^(\^|>=)(\d+\.\d+\.\d+)$/) || [];
+        const sameMajor = operator === '^' && majorOf(version) === majorOf(minimum);
+        return (operator === '>=' || sameMajor) && atLeast(version, minimum);
+    });
+}
+
+const majorOf = (version) => version.split('.')[0];
+
+// A build manifest outside the registered projects is a stale package.
 function checkStack(root, report) {
-    if (Object.keys(PROJECTS).length) return;
     const listed = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' });
     if (listed.status !== 0) {
         report.stale.push('stale    git ls-files failed; build manifests cannot be checked');
         return;
     }
-    const manifests = listed.stdout.split('\0').filter((file) => BUILD_MANIFESTS.includes(path.basename(file)));
+    const registered = Object.values(PROJECTS).flatMap(({ dir, files }) => files.map((name) => path.posix.join(dir, name)));
+    const manifests = listed.stdout.split('\0')
+        .filter((file) => BUILD_MANIFESTS.includes(path.basename(file)) && !registered.includes(file));
     if (manifests.length) {
         report.stale.push(`stale    ${manifests.join(', ')} not covered by PROJECTS in preflight.mjs; register the projects and update stack.md`);
     } else {
-        report.checks.push('STACK=NONE no build manifest yet; toolchain and project files are not checked');
+        report.checks.push('STACK=OK every build manifest belongs to a registered project');
     }
 }
 
@@ -263,6 +327,7 @@ function main() {
     checkShadowing(report);
     checkNode(report);
     checkHosts(root, args.host, report);
+    checkToolchain(root, report);
     checkStack(root, report);
     checkProjects(root, projects, report);
     const status = report.missing.length ? 'MISSING' : report.stale.length ? 'STALE' : 'OK';

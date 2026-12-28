@@ -21,12 +21,19 @@ const HOST_FILES = ['AGENTS.md', '.codex/config.toml', '.codex/hooks.json', '.gi
     ...[...BOOKS, ...SKILLS].map((name) => `.agents/skills/${name}/SKILL.md`)];
 const LEARN = '.claude/skills/ma.loop/scripts/learn.mjs';
 const RENDERER = '.claude/skills/ma.loop/scripts/render-agents.mjs';
+const PROJECT_FILES = ['settings.gradle.kts', 'build.gradle.kts', 'gradle.properties', 'gradlew', 'gradlew.bat',
+    'gradle/wrapper/gradle-wrapper.jar', 'gradle/wrapper/gradle-wrapper.properties', 'engine/build.gradle.kts',
+    'api/build.gradle.kts', 'bot-runner/build.gradle.kts', 'frontend/package-lock.json'];
+const VERSION_CATALOG = 'gradle/libs.versions.toml';
+const FRONTEND_MANIFEST = 'frontend/package.json';
 const PASSING_TEST = "import test from 'node:test';\ntest('stub', () => {});\n";
 const CLOSED_LOG = [
     '# sample ticket: none tier: LOW start: 2026-11-20T10:00Z status: done step: 10 loop: ma.loop@2026-11-20.1',
     '## Tasks', '- [x] T1 done', '## Evidence', 'LESSONS=OK', '## Report', 'Changed one file.', '## Retro', 'No friction.',
     'recurred: none', '',
 ].join('\n');
+
+const GIT = spawnSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
 
 // A complete temporary repository that preflight accepts everywhere.
 function repository(t) {
@@ -53,14 +60,27 @@ function repository(t) {
     put('.claude/skills/ma.loop/scripts/hook-wiring.test.mjs', PASSING_TEST);
     put('.claude/skills/ma.loop/scripts/hook-matrix.test.mjs', PASSING_TEST);
     put('.claude/skills/ma.loop/scripts/g1-hosts.test.mjs', PASSING_TEST);
+    PROJECT_FILES.forEach((file) => put(file));
+    put(VERSION_CATALOG, '[versions]\njava = "25"\n');
+    const declareNode = (range) => put(FRONTEND_MANIFEST, JSON.stringify({ engines: { node: range } }));
+    declareNode(`^${process.versions.node}`);
+    // PATH holds only these tools, so the JDK of the machine has no effect.
+    const bin = path.join(home, 'bin');
+    fs.mkdirSync(bin);
+    const installTool = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    installTool('git', `exec '${GIT}' "$@"`);
+    const breakGitListing = () => installTool('git', `[ "$1" = ls-files ] && exit 1\nexec '${GIT}' "$@"`);
+    const installJava = (version) => installTool('java', `echo 'openjdk version "${version}" 2025-09-16 LTS' >&2`);
+    installJava('25.0.1');
+    const uninstallJava = () => fs.rmSync(path.join(bin, 'java'));
     const preflight = (args = [], { env = {}, cwd = root } = {}) => {
         // A nested `node --test` inside the runner would not report failures.
         const { LEARN_SCRIPT: _leak, NODE_TEST_CONTEXT: _context, ...inherited } = process.env;
         return spawnSync(process.execPath, [script, ...args], {
-            cwd, encoding: 'utf8', env: { ...inherited, HOME: home, ...env },
+            cwd, encoding: 'utf8', env: { ...inherited, HOME: home, PATH: bin, ...env },
         });
     };
-    return { root, home, put, remove, read, preflight };
+    return { root, home, put, remove, read, declareNode, installJava, uninstallJava, breakGitListing, preflight };
 }
 
 const firstLine = (result) => result.stdout.split('\n')[0];
@@ -88,7 +108,7 @@ test('an unknown module or host prints the usage and exits with 2', (t) => {
     for (const args of [['--module', 'nope'], ['--host', 'vim']]) {
         const result = preflight(args);
         assert.equal(result.status, 2);
-        assert.match(result.stderr, /usage: preflight\.mjs \[--module all\] \[--host claude\|all\|codex\|copilot\]/);
+        assert.match(result.stderr, /usage: preflight\.mjs \[--module all\|build\|engine\|api\|bot-runner\|frontend\] \[--host claude\|all\|codex\|copilot\]/);
         assert.equal(result.stdout, '');
     }
 });
@@ -237,21 +257,102 @@ test('rendered adapters that drift from the agents make a non-claude host stale'
     assert.match(result.stdout, /^stale {4}rendered agent adapters differ from \.claude\/agents \(run render-agents\.mjs\): drift {4}\.codex\/config\.toml, drift {4}\.github\/agents\/x\.agent\.md$/m);
 });
 
-test('a repository without a build says that its stack is not checked', (t) => {
+test('registered projects and a matching toolchain are reported as checked', (t) => {
     const { preflight } = repository(t);
     const result = preflight();
     assert.equal(result.status, 0, result.stdout);
-    assert.match(result.stdout, /^STACK=NONE no build manifest yet; toolchain and project files are not checked$/m);
+    assert.match(result.stdout, /^STACK=OK every build manifest belongs to a registered project$/m);
+    assert.match(result.stdout, /^TOOLCHAIN=OK java 25$/m);
+    assert.ok(result.stdout.includes(`TOOLCHAIN=OK node ${process.versions.node}\n`));
+});
+
+test('a missing project file and a missing project directory are reported', (t) => {
+    const { remove, preflight } = repository(t);
+    remove('gradle/wrapper/gradle-wrapper.jar');
+    remove('bot-runner');
+    const result = preflight();
+    assert.equal(firstLine(result), 'PREFLIGHT=MISSING module=all host=claude');
+    assert.match(result.stdout, /^missing {2}gradle\/wrapper\/gradle-wrapper\.jar$/m);
+    assert.match(result.stdout, /^missing {2}bot-runner\/$/m);
+});
+
+test('missing version declarations are reported as missing files', (t) => {
+    const { remove, preflight } = repository(t);
+    remove(VERSION_CATALOG);
+    remove(FRONTEND_MANIFEST);
+    const result = preflight();
+    assert.equal(firstLine(result), 'PREFLIGHT=MISSING module=all host=claude');
+    assert.match(result.stdout, /^missing {2}gradle\/libs\.versions\.toml$/m);
+    assert.match(result.stdout, /^missing {2}frontend\/package\.json$/m);
+    assert.doesNotMatch(result.stdout, /TOOLCHAIN=OK/);
+});
+
+test('a JDK other than the declared one is stale', (t) => {
+    const { installJava, preflight } = repository(t);
+    installJava('21.0.4');
+    const result = preflight();
+    assert.equal(firstLine(result), 'PREFLIGHT=STALE module=all host=claude');
+    assert.match(result.stdout, /^stale {4}java on PATH is 21; gradle\/libs\.versions\.toml declares java 25$/m);
+});
+
+test('a missing JDK is stale', (t) => {
+    const { uninstallJava, preflight } = repository(t);
+    uninstallJava();
+    assert.match(preflight().stdout, /^stale {4}java on PATH is missing; gradle\/libs\.versions\.toml declares java 25$/m);
+});
+
+test('a version catalog without a java version is stale', (t) => {
+    const { put, preflight } = repository(t);
+    put(VERSION_CATALOG, '[versions]\n');
+    assert.match(preflight().stdout, /^stale {4}java on PATH is 25; gradle\/libs\.versions\.toml declares java nothing$/m);
+});
+
+test('any alternative of the declared Node.js range is accepted', (t) => {
+    const { declareNode, preflight } = repository(t);
+    for (const range of ['>=18.0.0', '^1.0.0 || >=18.0.0', `^1.0.0 || ^${process.versions.node}`]) {
+        declareNode(range);
+        assert.equal(preflight().status, 0, range);
+    }
+});
+
+test('a Node.js outside the declared range is stale', (t) => {
+    const { put, declareNode, preflight } = repository(t);
+    const major = process.versions.node.split('.')[0];
+    for (const range of ['^1.0.0', `^${major}.999.0`, '>=999.0.0', 'latest']) {
+        declareNode(range);
+        const result = preflight();
+        assert.equal(result.status, 1, range);
+        assert.ok(result.stdout.includes(`stale    node is ${process.versions.node}; frontend/package.json declares node ${range}\n`), range);
+    }
+    put(FRONTEND_MANIFEST, '{}');
+    assert.match(preflight().stdout, /declares node nothing$/m);
+});
+
+test('a frontend manifest that is not valid JSON is stale', (t) => {
+    const { put, preflight } = repository(t);
+    put(FRONTEND_MANIFEST, '<<<<<<< HEAD\n{}\n');
+    const result = preflight();
+    assert.equal(firstLine(result), 'PREFLIGHT=STALE module=all host=claude');
+    assert.match(result.stdout, /^stale {4}frontend\/package\.json is not valid JSON$/m);
+});
+
+test('a failing file listing is stale', (t) => {
+    const { breakGitListing, preflight } = repository(t);
+    breakGitListing();
+    const result = preflight();
+    assert.equal(firstLine(result), 'PREFLIGHT=STALE module=all host=claude');
+    assert.match(result.stdout, /^stale {4}git ls-files failed; build manifests cannot be checked$/m);
+    assert.doesNotMatch(result.stdout, /STACK=OK/);
 });
 
 test('a build manifest without a registered project is stale', (t) => {
     const { put, preflight } = repository(t);
-    put('engine/build.gradle.kts');
+    put('tools/build.gradle.kts');
     const result = preflight();
     assert.equal(result.status, 1);
     assert.equal(firstLine(result), 'PREFLIGHT=STALE module=all host=claude');
-    assert.match(result.stdout, /^stale {4}engine\/build\.gradle\.kts not covered by PROJECTS in preflight\.mjs; register the projects and update stack\.md$/m);
-    assert.doesNotMatch(result.stdout, /STACK=NONE/);
+    assert.match(result.stdout, /^stale {4}tools\/build\.gradle\.kts not covered by PROJECTS in preflight\.mjs; register the projects and update stack\.md$/m);
+    assert.doesNotMatch(result.stdout, /STACK=OK/);
 });
 
 test('an ignored build manifest does not count as a project', (t) => {
