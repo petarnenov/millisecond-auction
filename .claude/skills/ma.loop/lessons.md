@@ -16,6 +16,7 @@ One row per completed run. Numbers come from the run log, never from estimates.
 | 2026-12-28 | .claude/goal-runs/20261228T191428Z-intake-baseline.md | LOW | ma.loop@2026-12-28.1 | 0 | 0 | 0 | 0 | 0 | unavailable | 2 min | 0 / 0 / 0 / 0 | 0 |
 | 2026-12-28 | .claude/goal-runs/20261228T191631Z-1-scaffold.md | HIGH | ma.loop@2026-12-28.1 | 5 | 0 | 0 | 0 | 0 | 395168 reported by the agents | 27 min to the G2 request | 0 / 0 / 0 / 0 | 1 |
 | 2026-12-28 | .claude/goal-runs/20261228T195141Z-2-engine-rounds.md | HIGH | ma.loop@2026-12-28.2 | 6 | 0 | 0 | 0 | 0 | 332313 reported by the agents | 17 min to the G2 request | 0 / 0 / 0 / 0 | 1 |
+| 2026-12-28 | .claude/goal-runs/20261228T201715Z-3-event-log.md | HIGH | ma.loop@2026-12-28.2 | 7 | 0 | 0 | 0 | 0 | 421883 reported by the agents | 19 min to the G2 request | 0 / 0 / 0 / 0 | 1 |
 
 ## Lessons
 

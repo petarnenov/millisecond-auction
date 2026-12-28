@@ -1,8 +1,8 @@
 # millisecond-auction stack reference
 
-Verified from repository files on 2026-12-28. The repository holds `INTENT.md`, this delivery package, the auction rules
-in the engine module and a building skeleton of the rest: a Gradle build with three Java modules and one npm project. No
-CI workflow, container file or database exists. Everything marked "planned" is a proposal of `INTENT.md`, not a working
+Verified from repository files on 2026-12-28. The repository holds `INTENT.md`, this delivery package, the auction
+engine and a building skeleton of the rest: a Gradle build with three Java modules and one npm project. No CI workflow,
+container file or database exists. Everything marked "planned" is a proposal of `INTENT.md`, not a working
 fact. The first run that adds a component replaces the matching planned row or `TODO(target)` with the verified fact and
 its source file.
 
@@ -10,13 +10,13 @@ its source file.
 
 - millisecond-auction: a browser arena where bots bid against each other for CPU time. Lab project, one local player.
   Remote: `github.com/petarnenov/millisecond-auction`, default branch `main`.
-- Components (INTENT §7). "Skeleton" means that the module builds but holds no product behavior; "partial" means that the
-  role is built except for the part marked planned. The Java base package is `io.github.petarnenov.millisecondauction`; the
+- Components (INTENT §7). "Skeleton" means that the module builds but holds no product behavior; "built" means that the
+  role is implemented. The Java base package is `io.github.petarnenov.millisecondauction`; the
   package column names the part below it.
 
 | Component      | Directory     | Package      | Role                                                                                                  | Status   |
 | -------------- | ------------- | ------------ | ----------------------------------------------------------------------------------------------------- | -------- |
-| Auction engine | `engine/`     | `.engine`    | pure Java module without Micronaut: rounds, clearing price, fees, seeded ties; event creation planned | partial  |
+| Auction engine | `engine/`     | `.engine`    | pure Java module without Micronaut: rounds, clearing price, fees, seeded ties, event log, standings   | built    |
 | API            | `api/`        | `.api`       | Micronaut service: strategies, matches, tournaments, leaderboard, event log, WebSocket streaming      | skeleton |
 | Bot runner     | `bot-runner/` | `.botrunner` | separate process that executes strategies; no network, no secrets, no database, CPU and memory limits | skeleton |
 | React app      | `frontend/`   | none         | editor, live arena, replay; one reducer turns events into scene state                                 | skeleton |
@@ -62,8 +62,10 @@ These commands are verified. Run them from the repository root.
 | Lint                    | `./gradlew testClasses` (javac, warnings fail)  | `npm run lint --prefix frontend`           |
 | Typecheck               | `./gradlew testClasses`                         | `npm run typecheck --prefix frontend`      |
 | Unit tests              | `./gradlew test`                                | `npm run test --prefix frontend`           |
+| Performance check       | `./gradlew :engine:performanceTest`             | none                                       |
 
-`./gradlew build` includes the format check, lint, engine purity and tests. `npm run verify` runs the format check, lint,
+`./gradlew build` includes the format check, lint, engine purity and tests, but not the performance check, which prints the
+time of a default match and fails above 2 seconds. `npm run verify` runs the format check, lint,
 typecheck, tests and the production build.
 
 | Purpose                 | Command                                                                       |
@@ -119,7 +121,33 @@ From INTENT §9 unless noted:
 ## Contracts
 
 - Planned REST and WebSocket operations: the table of INTENT §8.
-- Strategy contract: INTENT §5. Event types and the runner protocol: TODO(target).
+- Strategy contract: INTENT §5. Runner protocol: TODO(target).
+- Event log, written by `EventLogSerializer` of the engine: JSON Lines in UTF-8, one event per line, each line ends with
+  LF, no spaces, fixed key order, integers in decimal. JavaScript reads integers exactly only up to 2^53 - 1.
+- Every event starts with `match` (UUID), `sequence` (from 1, gapless), `round` and `type`. The match ID is an input of the
+  engine: logs are byte-identical for the same match ID, and otherwise equal matches differ only in `match`.
+- Event types, with their fields after `type`. `bot` is a seat number and `job` a job number:
+
+| Type                   | Fields                                                                                               | Appears |
+| ---------------------- | ---------------------------------------------------------------------------------------------------- | ------- |
+| `MATCH_STARTED`        | `engineVersion`, `bots`, `cores`, `rounds`, `virtualMillisPerSlice`, `startingCredits`, `reservePrice` | first event, round 0 |
+| `JOB_ARRIVED`          | `job`, `size`, `deadline`, `reward`                                                                  | once per job, for all bots |
+| `BID_SUBMITTED`        | `bot`, `job`, `price`                                                                                | per accepted bid |
+| `DECISION_FAILED`      | `bot`, `reason`: `INVALID_OUTPUT`, `EXCEPTION` or `LIMIT_EXCEEDED`                                   | instead of the bids of a bot |
+| `CLEARING_PRICE_SET`   | `price`                                                                                              | every round |
+| `BID_WON`              | `bot`, `job`, `price`, `paid`                                                                        | per won slice, in rank order |
+| `BID_LOST`             | `bot`, `job`, `price`                                                                                | per lost bid, in rank order |
+| `JOB_COMPLETED`        | `bot`, `job`, `reward`                                                                               | per finished job |
+| `DEADLINE_MISSED`      | `bot`, `job`                                                                                         | per missed job |
+| `THINKING_FEE_CHARGED` | `bot`, `fee`: the credits really taken                                                               | when the fee is above 0 |
+| `BOT_BANKRUPT`         | `bot`                                                                                                | when a bot leaves the arena |
+| `MATCH_ENDED`          | `winners`: seat numbers, may be empty                                                                | last event, last round |
+
+- Inside a round the events follow the order of this table; the four types from `JOB_COMPLETED` to `BOT_BANKRUPT` are
+  grouped per bot. Bots follow in seat order and the jobs of a bot in arrival order.
+- A change to the auction rules or to event content raises `EngineVersion.CURRENT`.
+- The log names no strategy version. The match record of issue #8 has to keep the version of every seat (INTENT §6, bot
+  identity).
 
 ## Runtime
 

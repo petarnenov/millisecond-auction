@@ -17,9 +17,9 @@ import java.util.function.Function;
 import java.util.stream.LongStream;
 
 /** Named match settings; by default one job arrives in round 1 and no fee is charged. */
-final class MatchFixture {
-  static final long SEED = 42;
-  static final JobId FIRST_JOB = new JobId(1);
+public final class MatchFixture {
+  public static final long SEED = 42;
+  public static final JobId FIRST_JOB = new JobId(1);
 
   private int bots = 2;
   private int cores = 1;
@@ -30,90 +30,94 @@ final class MatchFixture {
   private JobStreamSettings jobs = oneJob(2, 5, 10);
   private long seed = SEED;
 
-  static MatchFixture match() {
+  public static MatchFixture match() {
     return new MatchFixture();
   }
 
-  static JobStreamSettings oneJob(int size, int slack, int rewardPerSlice) {
-    return new JobStreamSettings(1_000, only(size), only(slack), only(rewardPerSlice));
+  public static JobStreamSettings oneJob(int size, int slack, int rewardPerSlice) {
+    return jobsEvery(1_000, size, slack, rewardPerSlice);
+  }
+
+  public static JobStreamSettings jobsEvery(int rounds, int size, int slack, int rewardPerSlice) {
+    return new JobStreamSettings(rounds, only(size), only(slack), only(rewardPerSlice));
   }
 
   private static IntRange only(int value) {
     return new IntRange(value, value);
   }
 
-  MatchFixture bots(int value) {
+  public MatchFixture bots(int value) {
     bots = value;
     return this;
   }
 
-  MatchFixture cores(int value) {
+  public MatchFixture cores(int value) {
     cores = value;
     return this;
   }
 
-  MatchFixture rounds(int value) {
+  public MatchFixture rounds(int value) {
     rounds = value;
     return this;
   }
 
-  MatchFixture credits(long value) {
+  public MatchFixture credits(long value) {
     credits = value;
     return this;
   }
 
-  MatchFixture reserve(long value) {
+  public MatchFixture reserve(long value) {
     reserve = value;
     return this;
   }
 
-  MatchFixture fee(long feeCredits, long instructions) {
+  public MatchFixture fee(long feeCredits, long instructions) {
     rate = new ThinkingFeeRate(feeCredits, instructions);
     return this;
   }
 
-  MatchFixture jobs(JobStreamSettings value) {
+  public MatchFixture jobs(JobStreamSettings value) {
     jobs = value;
     return this;
   }
 
-  MatchFixture seed(long value) {
+  public MatchFixture seed(long value) {
     seed = value;
     return this;
   }
 
   Match start() {
-    return new Match(
-        new MatchConfiguration(
-            new MatchFormat(bots, cores, rounds, 10),
-            new Economy(credits, reserve, rate),
-            jobs,
-            seed));
+    return new Match(configuration());
   }
 
-  static Decision bids(long... pricesForTheFirstJob) {
+  public MatchConfiguration configuration() {
+    return new MatchConfiguration(
+        new MatchFormat(bots, cores, rounds, 10), new Economy(credits, reserve, rate), jobs, seed);
+  }
+
+  public static Decision bids(long... pricesForTheFirstJob) {
     return thinkingBids(0, pricesForTheFirstJob);
   }
 
-  static Decision thinkingBids(long instructions, long... pricesForTheFirstJob) {
+  public static Decision thinkingBids(long instructions, long... pricesForTheFirstJob) {
     return new Decision.Bids(
         LongStream.of(pricesForTheFirstJob).mapToObj(price -> new Bid(FIRST_JOB, price)).toList(),
         instructions);
   }
 
-  static Decision bids(Bid... bids) {
+  public static Decision bids(Bid... bids) {
     return new Decision.Bids(Arrays.asList(bids), 0);
   }
 
-  static Decision thinking(long instructions) {
+  public static Decision thinking(long instructions) {
     return new Decision.Bids(List.of(), instructions);
   }
 
-  static Decision idle() {
+  public static Decision idle() {
     return thinking(0);
   }
 
-  static BotId seat(int number) {
+  public static BotId seat(int number) {
     return new BotId(number);
   }
 
@@ -125,8 +129,8 @@ final class MatchFixture {
   }
 
   /** Answers every view from a script and records what the engine showed. */
-  static final class ScriptedPort implements DecisionPort {
-    final List<List<BotView>> calls = new ArrayList<>();
+  public static final class ScriptedPort implements DecisionPort {
+    public final List<List<BotView>> calls = new ArrayList<>();
     private final Function<BotView, Decision> script;
 
     ScriptedPort(Function<BotView, Decision> script) {
@@ -141,7 +145,7 @@ final class MatchFixture {
       return answers;
     }
 
-    BotView view(int round, int bot) {
+    public BotView view(int round, int bot) {
       return calls.stream()
           .flatMap(List::stream)
           .filter(view -> view.round() == round && view.bot().equals(seat(bot)))
@@ -150,12 +154,12 @@ final class MatchFixture {
     }
   }
 
-  static ScriptedPort port(Function<BotView, Decision> script) {
+  public static ScriptedPort port(Function<BotView, Decision> script) {
     return new ScriptedPort(script);
   }
 
   /** Each seat in order gives its decision in every round. */
-  static ScriptedPort seats(Decision... decisions) {
+  public static ScriptedPort seats(Decision... decisions) {
     return port(view -> decisions[view.bot().number() - 1]);
   }
 }

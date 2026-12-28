@@ -2,20 +2,19 @@ package io.github.petarnenov.millisecondauction.engine.match;
 
 import io.github.petarnenov.millisecondauction.engine.auction.Auction;
 import io.github.petarnenov.millisecondauction.engine.auction.AuctionResult;
+import io.github.petarnenov.millisecondauction.engine.auction.SealedBid;
 import io.github.petarnenov.millisecondauction.engine.bot.BotId;
 import io.github.petarnenov.millisecondauction.engine.bot.BotView;
 import io.github.petarnenov.millisecondauction.engine.bot.Decision;
 import io.github.petarnenov.millisecondauction.engine.bot.DecisionPort;
+import io.github.petarnenov.millisecondauction.engine.job.Job;
 import io.github.petarnenov.millisecondauction.engine.job.JobStream;
-import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Random;
-import java.util.Set;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 public final class Match {
@@ -47,47 +46,31 @@ public final class Match {
     }
     int round = roundsPlayed + 1;
     List<Participant> active = activeParticipants();
-    deliverJob(round, active);
+    Optional<Job> arrivedJob = jobStream.arrivingIn(round);
+    arrivedJob.ifPresent(job -> deliver(job, active));
     Map<Participant, Participant.Submission> submissions = collect(port, round, active);
-    AuctionResult outcome =
-        auction.clear(
-            submissions.values().stream().flatMap(each -> each.bids().stream()).toList(), random);
+    List<SealedBid> submitted =
+        submissions.values().stream().flatMap(each -> each.bids().stream()).toList();
+    AuctionResult outcome = auction.clear(submitted, random);
     List<BotRoundResult> results =
         submissions.entrySet().stream()
             .map(entry -> entry.getKey().settle(round, outcome, entry.getValue()))
             .toList();
     lastClearingPrice = OptionalLong.of(outcome.clearingPrice());
     roundsPlayed = round;
-    return new RoundResult(round, outcome, results);
+    return new RoundResult(round, arrivedJob, submitted, outcome, results);
   }
 
   public boolean isFinished() {
     return roundsPlayed == configuration.format().rounds();
   }
 
-  /** Returns the winners in seat order, none when every bot is bankrupt. */
-  public Set<BotId> winners() {
-    if (!isFinished()) {
-      throw new IllegalStateException("The match has rounds left to play");
-    }
-    List<Participant> solvent = activeParticipants();
-    long most = solvent.stream().mapToLong(Participant::credits).max().orElse(0);
-    Set<BotId> winners =
-        solvent.stream()
-            .filter(participant -> participant.credits() == most)
-            .map(Participant::id)
-            .collect(Collectors.toCollection(LinkedHashSet::new));
-    return Collections.unmodifiableSet(winners);
-  }
-
   private List<Participant> activeParticipants() {
     return participants.stream().filter(participant -> !participant.isBankrupt()).toList();
   }
 
-  private void deliverJob(int round, List<Participant> active) {
-    jobStream
-        .arrivingIn(round)
-        .ifPresent(job -> active.forEach(participant -> participant.receive(job)));
+  private static void deliver(Job job, List<Participant> active) {
+    active.forEach(participant -> participant.receive(job));
   }
 
   private Map<Participant, Participant.Submission> collect(

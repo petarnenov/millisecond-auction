@@ -2,7 +2,7 @@ package io.github.petarnenov.millisecondauction.engine.match;
 
 import io.github.petarnenov.millisecondauction.engine.bot.BotId;
 import io.github.petarnenov.millisecondauction.engine.bot.DecisionFailure;
-import io.github.petarnenov.millisecondauction.engine.job.JobId;
+import io.github.petarnenov.millisecondauction.engine.job.Job;
 import java.util.List;
 import java.util.Optional;
 
@@ -10,8 +10,8 @@ import java.util.Optional;
 public record BotRoundResult(
     BotId bot,
     Optional<DecisionFailure> failure,
-    List<JobId> completedJobs,
-    List<JobId> missedJobs,
+    List<Job> completedJobs,
+    List<Job> missedJobs,
     long payment,
     long thinkingFee,
     long credits,
