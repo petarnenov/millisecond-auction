@@ -17,6 +17,7 @@ micronaut {
 
 dependencies {
     implementation(project(":engine"))
+    runtimeOnly(libs.arguslog.micronaut)
     runtimeOnly(libs.micronaut.serde.jackson)
     runtimeOnly(libs.logback.classic)
 }

@@ -9,6 +9,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.doUnmock('./App');
+  vi.restoreAllMocks();
   document.body.replaceChildren();
 });
 
@@ -20,6 +22,20 @@ test('mounts the application in the root element', async () => {
   expect(
     screen.getByRole('heading', { name: 'Millisecond Auction' }),
   ).toBeDefined();
+});
+
+test('shows a fallback when the application fails to render', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  vi.doMock('./App', () => ({
+    App: () => {
+      throw new Error('render failure');
+    },
+  }));
+  document.body.innerHTML = '<div id="root"></div>';
+
+  await act(() => import('./main'));
+
+  expect(screen.getByText('Something went wrong.')).toBeDefined();
 });
 
 test('fails when the page has no root element', async () => {

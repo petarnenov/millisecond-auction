@@ -3,6 +3,11 @@
 .codex/goal-runs/
 .claude/settings.local.json
 
+# Local secrets: access tokens and DSNs
+.mcp.json
+.env.local
+.env*.local
+
 # Build output
 .gradle/
 build/

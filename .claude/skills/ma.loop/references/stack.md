@@ -44,6 +44,7 @@ its source file.
 | Frontend, planned  | React Three Fiber, custom shaders, Monaco Editor                             | TODO(target)       |
 | Frontend checks    | Prettier, ESLint with typescript-eslint                                      | 3.10.3, 10.17.0 and 8.78.0, `frontend/package.json` |
 | Frontend tests     | Vitest, jsdom, Testing Library for React                                     | 5.1.2, 31.3.0 and 16.3.3, `frontend/package.json` |
+| Error tracking     | Arguslog: `java-sdk-micronaut` in the API, `@arguslog/sdk-react` in the frontend | 3.0.0, `gradle/libs.versions.toml`; 2.0.2, `frontend/package.json` |
 | Local run          | Docker Compose, one command (planned)                                        | TODO(target)       |
 
 TypeScript stays below 6.1.0 because typescript-eslint 8.78.0 supports no later version.
@@ -151,6 +152,9 @@ From INTENT §9 unless noted:
 
 ## Runtime
 
+- Error tracking is optional. The API reads `ARGUSLOG_DSN` and `GIT_SHA` (release) from its environment; the frontend
+  build reads `VITE_ARGUSLOG_DSN` and `VITE_APP_RELEASE`, locally from the ignored `frontend/.env.local`. Without a DSN
+  it is off. The engine and the bot runner never get it.
 - Planned: Docker Compose with one command for the local run. Images, ports, environment variables and health
   endpoints: TODO(target).
 - Public multi-tenant hosting and multi-region deployment are out of scope (INTENT §10).
