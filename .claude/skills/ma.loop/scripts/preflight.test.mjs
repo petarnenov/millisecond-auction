@@ -23,7 +23,8 @@ const LEARN = '.claude/skills/ma.loop/scripts/learn.mjs';
 const RENDERER = '.claude/skills/ma.loop/scripts/render-agents.mjs';
 const PROJECT_FILES = ['settings.gradle.kts', 'build.gradle.kts', 'gradle.properties', 'gradlew', 'gradlew.bat',
     'gradle/wrapper/gradle-wrapper.jar', 'gradle/wrapper/gradle-wrapper.properties', 'engine/build.gradle.kts',
-    'api/build.gradle.kts', 'bot-runner/build.gradle.kts', 'frontend/package-lock.json'];
+    'api/build.gradle.kts', 'runner-protocol/build.gradle.kts', 'bot-runner/build.gradle.kts',
+    'frontend/package-lock.json'];
 const VERSION_CATALOG = 'gradle/libs.versions.toml';
 const FRONTEND_MANIFEST = 'frontend/package.json';
 const PASSING_TEST = "import test from 'node:test';\ntest('stub', () => {});\n";
@@ -108,7 +109,7 @@ test('an unknown module or host prints the usage and exits with 2', (t) => {
     for (const args of [['--module', 'nope'], ['--host', 'vim']]) {
         const result = preflight(args);
         assert.equal(result.status, 2);
-        assert.match(result.stderr, /usage: preflight\.mjs \[--module all\|build\|engine\|api\|bot-runner\|frontend\] \[--host claude\|all\|codex\|copilot\]/);
+        assert.match(result.stderr, /usage: preflight\.mjs \[--module all\|build\|engine\|api\|runner-protocol\|bot-runner\|frontend\] \[--host claude\|all\|codex\|copilot\]/);
         assert.equal(result.stdout, '');
     }
 });

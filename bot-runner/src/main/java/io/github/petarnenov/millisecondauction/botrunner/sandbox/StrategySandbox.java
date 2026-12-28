@@ -1,8 +1,9 @@
 package io.github.petarnenov.millisecondauction.botrunner.sandbox;
 
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyInput;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyResult;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategySource;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyInput;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyLimits;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyResult;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategySource;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
@@ -17,7 +18,6 @@ public final class StrategySandbox implements AutoCloseable {
   // Built-ins recurse over nested data; this holds the deepest nesting the statement limit allows.
   private static final long CALL_STACK_BYTES = 256L << 20;
 
-  private final SandboxLimits limits;
   private final ScopedValue<ExecutionMeter> activeMeter = ScopedValue.newInstance();
   private final Engine engine;
   private final ThreadFactory callThreads =
@@ -25,19 +25,20 @@ public final class StrategySandbox implements AutoCloseable {
   private final Set<Thread> calls = new HashSet<>();
   private boolean closed;
 
-  public StrategySandbox(SandboxLimits limits) {
-    this.limits = Objects.requireNonNull(limits, "limits");
+  public StrategySandbox() {
     this.engine = meteredEngine(activeMeter);
   }
 
-  public StrategyResult decide(StrategySource source, StrategyInput input)
+  public StrategyResult decide(StrategySource source, StrategyInput input, StrategyLimits limits)
       throws InterruptedException {
-    return execute(source, input).result();
+    return execute(source, input, limits).result();
   }
 
-  MeteredResult execute(StrategySource source, StrategyInput input) throws InterruptedException {
+  MeteredResult execute(StrategySource source, StrategyInput input, StrategyLimits limits)
+      throws InterruptedException {
     Objects.requireNonNull(source, "source");
     Objects.requireNonNull(input, "input");
+    Objects.requireNonNull(limits, "limits");
     ExecutionMeter meter = new ExecutionMeter(limits);
     StrategyCall call = new StrategyCall(engine, limits, meter);
     Callable<MeteredResult> metered =

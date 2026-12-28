@@ -1,10 +1,11 @@
 package io.github.petarnenov.millisecondauction.botrunner.sandbox;
 
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyBid;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyFailure;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyInput;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyMemory;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyResult;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyBid;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyFailure;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyInput;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyLimits;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyMemory;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyResult;
 import java.util.ArrayList;
 import java.util.List;
 import org.graalvm.polyglot.PolyglotException;
@@ -24,11 +25,11 @@ final class StrategyOutputReader {
     }
   }
 
-  private final SandboxLimits limits;
+  private final StrategyLimits limits;
   private final HardenedContext context;
   private final ExecutionMeter meter;
 
-  StrategyOutputReader(SandboxLimits limits, HardenedContext context, ExecutionMeter meter) {
+  StrategyOutputReader(StrategyLimits limits, HardenedContext context, ExecutionMeter meter) {
     this.limits = limits;
     this.context = context;
     this.meter = meter;

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyLimits;
 import java.io.IOException;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -65,7 +66,7 @@ class SupervisedExecutionTest {
     return execution.run(call, task -> Thread.ofPlatform().start(task));
   }
 
-  private static SandboxLimits limits() {
-    return new SandboxLimits(100, ALLOCATION_LIMIT, 1, 1, 1, 1);
+  private static StrategyLimits limits() {
+    return new StrategyLimits(100, ALLOCATION_LIMIT, 1, 1, 1, 1);
   }
 }

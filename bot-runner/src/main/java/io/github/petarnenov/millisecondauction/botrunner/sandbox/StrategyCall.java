@@ -1,9 +1,10 @@
 package io.github.petarnenov.millisecondauction.botrunner.sandbox;
 
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyFailure;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyInput;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyResult;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategySource;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyFailure;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyInput;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyLimits;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyResult;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategySource;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import org.graalvm.polyglot.Engine;
@@ -17,11 +18,11 @@ final class StrategyCall {
       task -> Thread.ofPlatform().daemon().name("strategy-cancel").start(task);
 
   private final Engine engine;
-  private final SandboxLimits limits;
+  private final StrategyLimits limits;
   private final ExecutionMeter meter;
   private final CompletableFuture<HardenedContext> opened = new CompletableFuture<>();
 
-  StrategyCall(Engine engine, SandboxLimits limits, ExecutionMeter meter) {
+  StrategyCall(Engine engine, StrategyLimits limits, ExecutionMeter meter) {
     this.engine = engine;
     this.limits = limits;
     this.meter = meter;

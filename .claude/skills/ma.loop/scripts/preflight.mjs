@@ -47,6 +47,7 @@ const PROJECTS = {
         'gradlew', 'gradlew.bat', 'gradle/wrapper/gradle-wrapper.jar', 'gradle/wrapper/gradle-wrapper.properties'] },
     engine: { dir: 'engine', files: ['build.gradle.kts'] },
     api: { dir: 'api', files: ['build.gradle.kts'] },
+    'runner-protocol': { dir: 'runner-protocol', files: ['build.gradle.kts'] },
     'bot-runner': { dir: 'bot-runner', files: ['build.gradle.kts'] },
     frontend: { dir: 'frontend', files: ['package.json', 'package-lock.json'] },
 };

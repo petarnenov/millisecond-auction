@@ -7,12 +7,13 @@ import static io.github.petarnenov.millisecondauction.botrunner.sandbox.SandboxT
 import static io.github.petarnenov.millisecondauction.botrunner.sandbox.SandboxTestSupport.decided;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyBid;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyFailure;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyInput;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyMemory;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyResult;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategySource;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyBid;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyFailure;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyInput;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyLimits;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyMemory;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyResult;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategySource;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
@@ -27,12 +28,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Timeout(value = 2, unit = TimeUnit.MINUTES)
 class StrategyOutputTest {
 
-  @AutoClose
-  private static final StrategySandbox SANDBOX = new StrategySandbox(SandboxLimits.DEFAULT);
+  @AutoClose private static final StrategySandbox SANDBOX = new StrategySandbox();
 
-  private static final int BIDS_LIMIT = SandboxLimits.DEFAULT.bidsLength();
-  private static final int MEMORY_LIMIT = SandboxLimits.DEFAULT.memoryLength();
-  private static final int SOURCE_LIMIT = SandboxLimits.DEFAULT.sourceLength();
+  private static final int BIDS_LIMIT = StrategyLimits.DEFAULT.bidsLength();
+  private static final int MEMORY_LIMIT = StrategyLimits.DEFAULT.memoryLength();
+  private static final int SOURCE_LIMIT = StrategyLimits.DEFAULT.sourceLength();
   private static final int PADDED_BID_FRAME = "[{\"jobId\":1,\"price\":1,\"p\":\"\"}]".length();
   private static final int QUOTES = 2;
 

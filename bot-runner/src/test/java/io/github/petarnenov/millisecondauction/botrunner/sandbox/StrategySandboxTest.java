@@ -15,13 +15,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyBid;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyFailure;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyInput;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyJob;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyMemory;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategyResult;
-import io.github.petarnenov.millisecondauction.botrunner.strategy.StrategySource;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyBid;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyFailure;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyInput;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyJob;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyLimits;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyMemory;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyResult;
+import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategySource;
 import java.time.Duration;
 import java.util.List;
 import java.util.OptionalLong;
@@ -39,11 +40,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Timeout(value = 2, unit = TimeUnit.MINUTES)
 class StrategySandboxTest {
 
-  @AutoClose
-  private static final StrategySandbox SANDBOX = new StrategySandbox(SandboxLimits.DEFAULT);
+  @AutoClose private static final StrategySandbox SANDBOX = new StrategySandbox();
 
   private static final String SECRET = "distinctive-7f3a9c";
-  private static final int MEMORY_LIMIT = SandboxLimits.DEFAULT.memoryLength();
+  private static final int MEMORY_LIMIT = StrategyLimits.DEFAULT.memoryLength();
   private static final Duration THREAD_END = Duration.ofSeconds(60);
 
   // A built-in that runs no statement and can be cancelled.
@@ -67,7 +67,9 @@ class StrategySandboxTest {
             OptionalLong.of(12),
             new StrategyMemory("{\"seen\":[1]}"));
 
-    var result = SANDBOX.decide(decideBody("return { bids: [], memory: input };"), input);
+    var result =
+        SANDBOX.decide(
+            decideBody("return { bids: [], memory: input };"), input, StrategyLimits.DEFAULT);
 
     String expected =
         "{\"round\":3,\"credits\":9007199254740991,\"cores\":4,\"jobs\":["
@@ -92,7 +94,8 @@ class StrategySandboxTest {
     var counter = decideBody("return { bids: [], memory: (input.memory ?? 0) + 1 };");
     var first = decided(SANDBOX, counter);
 
-    var second = SANDBOX.decide(counter, inputWithMemory(first.memory().json()));
+    var second =
+        SANDBOX.decide(counter, inputWithMemory(first.memory().json()), StrategyLimits.DEFAULT);
 
     assertEquals(new StrategyMemory("2"), ((StrategyResult.Decided) second).memory());
   }
@@ -149,7 +152,9 @@ class StrategySandboxTest {
   void acceptsInputMemoryAtTheLimit() throws InterruptedException {
     var memory = "\"" + "a".repeat(MEMORY_LIMIT - 2) + "\"";
 
-    var result = SANDBOX.decide(decideBody("return { bids: [] };"), inputWithMemory(memory));
+    var result =
+        SANDBOX.decide(
+            decideBody("return { bids: [] };"), inputWithMemory(memory), StrategyLimits.DEFAULT);
 
     assertEquals(new StrategyResult.Decided(List.of(), StrategyMemory.NONE, 1), result);
   }
@@ -164,28 +169,46 @@ class StrategySandboxTest {
     var neverLoaded = new StrategySource("not a script {");
 
     assertThrows(
-        IllegalArgumentException.class, () -> SANDBOX.decide(neverLoaded, inputWithMemory(memory)));
+        IllegalArgumentException.class,
+        () -> SANDBOX.decide(neverLoaded, inputWithMemory(memory), StrategyLimits.DEFAULT));
   }
 
   @Test
   void rejectsMissingArguments() {
-    assertThrows(NullPointerException.class, () -> SANDBOX.decide(null, input()));
-    assertThrows(NullPointerException.class, () -> SANDBOX.decide(decideBody("return 1;"), null));
-    assertThrows(NullPointerException.class, () -> new StrategySandbox(null));
+    assertThrows(
+        NullPointerException.class, () -> SANDBOX.decide(null, input(), StrategyLimits.DEFAULT));
+    assertThrows(
+        NullPointerException.class,
+        () -> SANDBOX.decide(decideBody("return 1;"), null, StrategyLimits.DEFAULT));
+    assertThrows(
+        NullPointerException.class, () -> SANDBOX.decide(decideBody("return 1;"), input(), null));
+  }
+
+  @Test
+  void appliesTheLimitsOfEachCall() throws InterruptedException {
+    var twoStatements = decideBody("const price = 1; return { bids: [] };");
+    var oneStatement = new StrategyLimits(1, 256L << 20, 1_000, 65_536, 16_384, 4_096);
+
+    var limited = SANDBOX.decide(twoStatements, input(), oneStatement);
+    var unlimited = SANDBOX.decide(twoStatements, input(), StrategyLimits.DEFAULT);
+
+    assertEquals(new StrategyResult.Failed(StrategyFailure.LIMIT_EXCEEDED, 1), limited);
+    assertEquals(new StrategyResult.Decided(List.of(), StrategyMemory.NONE, 2), unlimited);
   }
 
   @Test
   void refusesACallAfterClose() {
-    var closed = new StrategySandbox(SandboxLimits.DEFAULT);
+    var closed = new StrategySandbox();
     closed.close();
 
     assertThrows(
-        IllegalStateException.class, () -> closed.decide(decideBody("return 1;"), input()));
+        IllegalStateException.class,
+        () -> closed.decide(decideBody("return 1;"), input(), StrategyLimits.DEFAULT));
   }
 
   @Test
   void ignoresASecondClose() {
-    var closed = new StrategySandbox(SandboxLimits.DEFAULT);
+    var closed = new StrategySandbox();
     closed.close();
 
     assertDoesNotThrow(closed::close);
@@ -193,8 +216,10 @@ class StrategySandboxTest {
 
   @Test
   void cancelsAnInterruptedCallAndClosesOnceItsThreadHasEnded() throws InterruptedException {
-    var interrupted = new StrategySandbox(SandboxLimits.DEFAULT);
-    var call = new FutureTask<>(() -> interrupted.decide(decideBody(ENDLESS_REGEX), input()));
+    var interrupted = new StrategySandbox();
+    var call =
+        new FutureTask<>(
+            () -> interrupted.decide(decideBody(ENDLESS_REGEX), input(), StrategyLimits.DEFAULT));
     var caller = Thread.ofPlatform().start(call);
     var callThread = awaitThreadInRegex();
 
