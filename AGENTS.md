@@ -3,9 +3,10 @@
 Read [INTENT.md](INTENT.md) first: it holds the purpose, the auction rules, the architecture and the open questions. This
 file adds the worktree rule, how the `ma` delivery package works and the boundaries.
 
-The engine module plays a match and returns its event log; the API, the bot runner and the frontend are building skeletons
-without product behavior. Everything else INTENT.md proposes is planned until a build file or source proves it; write
-`TODO(target)` instead of inventing a version, command or path.
+The engine module plays a match and returns its event log. The bot runner holds the strategy sandbox, but no process or
+protocol yet; the API and the frontend are building skeletons without product behavior. Everything else INTENT.md
+proposes is planned until a build file or source proves it; write `TODO(target)` instead of inventing a version, command
+or path.
 
 ## Worktree
 
