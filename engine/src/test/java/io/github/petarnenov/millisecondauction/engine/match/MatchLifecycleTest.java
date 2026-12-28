@@ -29,13 +29,13 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Random;
-import java.util.Set;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
-/** Views, bankruptcy, winners, the decision port and repeatability. */
+/** Views, bankruptcy, the decision port and repeatability. */
 class MatchLifecycleTest {
   private static final JobStreamSettings VARIED_JOBS =
       new JobStreamSettings(1, new IntRange(1, 4), new IntRange(0, 6), new IntRange(5, 20));
@@ -137,29 +137,10 @@ class MatchLifecycleTest {
     var third = match.playRound(port);
 
     var empty = new AuctionResult(3, List.of(), List.of());
-    assertEquals(new RoundResult(2, empty, List.of()), second);
-    assertEquals(new RoundResult(3, empty, List.of()), third);
+    assertEquals(new RoundResult(2, Optional.empty(), List.of(), empty, List.of()), second);
+    assertEquals(new RoundResult(3, Optional.empty(), List.of(), empty, List.of()), third);
     assertEquals(1, port.calls.size());
     assertTrue(match.isFinished());
-    assertEquals(Set.of(), match.winners());
-  }
-
-  @Test
-  void theBotWithTheMostCreditsWins() {
-    var match = match().rounds(1).start();
-
-    match.playRound(seats(bids(5), idle()));
-
-    assertEquals(Set.of(seat(2)), match.winners());
-  }
-
-  @Test
-  void botsWithEqualMostCreditsWinTogether() {
-    var match = match().bots(3).rounds(1).fee(1, 1).start();
-
-    match.playRound(seats(idle(), thinking(1), idle()));
-
-    assertEquals(Set.of(seat(1), seat(3)), match.winners());
   }
 
   @Test
@@ -169,7 +150,6 @@ class MatchLifecycleTest {
 
     match.playRound(port);
     assertFalse(match.isFinished());
-    assertThrows(IllegalStateException.class, match::winners);
     match.playRound(port);
 
     assertTrue(match.isFinished());

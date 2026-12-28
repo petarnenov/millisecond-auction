@@ -66,3 +66,20 @@ val verifyEnginePurity =
 tasks.check {
     dependsOn(verifyEnginePurity)
 }
+
+tasks.test {
+    useJUnitPlatform { excludeTags("performance") }
+}
+
+tasks.register<Test>("performanceTest") {
+    description = "Measures the time in which the engine resolves a default match."
+    group = "verification"
+    testClassesDirs =
+        sourceSets.test
+            .get()
+            .output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("performance") }
+    testLogging.showStandardStreams = true
+    outputs.upToDateWhen { false }
+}

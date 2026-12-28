@@ -33,10 +33,6 @@ final class Participant {
     return id;
   }
 
-  long credits() {
-    return credits;
-  }
-
   boolean isBankrupt() {
     return credits == 0;
   }
@@ -62,8 +58,8 @@ final class Participant {
 
   BotRoundResult settle(int round, AuctionResult auction, Submission submission) {
     long payment = buySlices(auction);
-    List<JobId> completed = completeFinishedJobs();
-    List<JobId> missed = dropExpiredJobs(round);
+    List<Job> completed = completeFinishedJobs();
+    List<Job> missed = dropExpiredJobs(round);
     long fee = payThinkingFee(submission.thinkingFee());
     return new BotRoundResult(
         id, submission.failure(), completed, missed, payment, fee, credits, isBankrupt());
@@ -101,27 +97,23 @@ final class Participant {
     return payment;
   }
 
-  private List<JobId> completeFinishedJobs() {
-    List<OpenJob> finished = removeJobs(OpenJob::isFinished);
-    for (OpenJob job : finished) {
-      credits = Math.addExact(credits, job.job().reward());
+  private List<Job> completeFinishedJobs() {
+    List<Job> finished = removeJobs(OpenJob::isFinished);
+    for (Job job : finished) {
+      credits = Math.addExact(credits, job.reward());
     }
-    return idsOf(finished);
+    return finished;
   }
 
-  private List<JobId> dropExpiredJobs(int round) {
-    return idsOf(removeJobs(job -> job.job().deadline() <= round));
+  private List<Job> dropExpiredJobs(int round) {
+    return removeJobs(job -> job.job().deadline() <= round);
   }
 
-  private List<OpenJob> removeJobs(Predicate<OpenJob> condition) {
+  private List<Job> removeJobs(Predicate<OpenJob> condition) {
     List<OpenJob> removed = new ArrayList<>(openJobs.values());
     removed.removeIf(condition.negate());
     openJobs.values().removeIf(condition);
-    return removed;
-  }
-
-  private static List<JobId> idsOf(List<OpenJob> jobs) {
-    return jobs.stream().map(job -> job.job().id()).toList();
+    return removed.stream().map(OpenJob::job).toList();
   }
 
   private long payThinkingFee(long due) {

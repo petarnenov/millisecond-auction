@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import io.github.petarnenov.millisecondauction.engine.bot.Bid;
 import io.github.petarnenov.millisecondauction.engine.bot.Decision;
 import io.github.petarnenov.millisecondauction.engine.bot.DecisionFailure;
+import io.github.petarnenov.millisecondauction.engine.job.Job;
 import io.github.petarnenov.millisecondauction.engine.job.JobId;
 import java.util.List;
 import java.util.Optional;
@@ -133,6 +134,10 @@ class MatchRoundTest {
     assertEquals(90, of(second, 1).credits());
   }
 
+  private static Job firstJobDueInRound(int deadline) {
+    return new Job(FIRST_JOB, 2, deadline, 20);
+  }
+
   @Test
   void aJobFinishedInItsDeadlineRoundPaysItsReward() {
     var match = match().jobs(oneJob(2, 0, 10)).start();
@@ -142,7 +147,7 @@ class MatchRoundTest {
     var second = match.playRound(port);
 
     assertEquals(List.of(), of(first, 1).completedJobs());
-    assertEquals(List.of(FIRST_JOB), of(second, 1).completedJobs());
+    assertEquals(List.of(firstJobDueInRound(2)), of(second, 1).completedJobs());
     assertEquals(List.of(), of(second, 1).missedJobs());
     assertEquals(100 - 1 - 1 + 20, of(second, 1).credits());
   }
@@ -157,7 +162,7 @@ class MatchRoundTest {
     match.playRound(port);
 
     assertEquals(List.of(), of(deadline, 1).completedJobs());
-    assertEquals(List.of(FIRST_JOB), of(deadline, 1).missedJobs());
+    assertEquals(List.of(firstJobDueInRound(2)), of(deadline, 1).missedJobs());
     assertEquals(99, of(deadline, 1).credits());
     assertEquals(List.of(), port.view(3, 1).jobs());
   }
@@ -181,7 +186,7 @@ class MatchRoundTest {
     var first = match.playRound(port);
     var second = match.playRound(port);
 
-    assertEquals(List.of(FIRST_JOB), of(first, 1).completedJobs());
+    assertEquals(List.of(firstJobDueInRound(7)), of(first, 1).completedJobs());
     assertEquals(List.of(), of(second, 1).completedJobs());
     assertEquals(List.of(), port.view(2, 1).jobs());
   }
