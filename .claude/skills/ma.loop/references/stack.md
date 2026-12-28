@@ -1,20 +1,22 @@
 # millisecond-auction stack reference
 
-Verified from repository files on 2026-12-28. The repository holds `INTENT.md`, this delivery package and a building
-skeleton: a Gradle build with three Java modules and one npm project. No product behavior, CI workflow, container file
-or database exists. Everything marked "planned" is a proposal of `INTENT.md`, not a working fact. The first run that adds
-a component replaces the matching planned row or `TODO(target)` with the verified fact and its source file.
+Verified from repository files on 2026-12-28. The repository holds `INTENT.md`, this delivery package, the auction rules
+in the engine module and a building skeleton of the rest: a Gradle build with three Java modules and one npm project. No
+CI workflow, container file or database exists. Everything marked "planned" is a proposal of `INTENT.md`, not a working
+fact. The first run that adds a component replaces the matching planned row or `TODO(target)` with the verified fact and
+its source file.
 
 ## Repository and architecture
 
 - millisecond-auction: a browser arena where bots bid against each other for CPU time. Lab project, one local player.
   Remote: `github.com/petarnenov/millisecond-auction`, default branch `main`.
-- Components (INTENT §7). "Skeleton" means that the module builds but holds no product behavior. The Java base package is
-  `io.github.petarnenov.millisecondauction`; the package column names the part below it.
+- Components (INTENT §7). "Skeleton" means that the module builds but holds no product behavior; "partial" means that the
+  role is built except for the part marked planned. The Java base package is `io.github.petarnenov.millisecondauction`; the
+  package column names the part below it.
 
 | Component      | Directory     | Package      | Role                                                                                                  | Status   |
 | -------------- | ------------- | ------------ | ----------------------------------------------------------------------------------------------------- | -------- |
-| Auction engine | `engine/`     | `.engine`    | pure Java module without Micronaut: rounds, clearing price, fees, seeded ties, event creation         | skeleton |
+| Auction engine | `engine/`     | `.engine`    | pure Java module without Micronaut: rounds, clearing price, fees, seeded ties; event creation planned | partial  |
 | API            | `api/`        | `.api`       | Micronaut service: strategies, matches, tournaments, leaderboard, event log, WebSocket streaming      | skeleton |
 | Bot runner     | `bot-runner/` | `.botrunner` | separate process that executes strategies; no network, no secrets, no database, CPU and memory limits | skeleton |
 | React app      | `frontend/`   | none         | editor, live arena, replay; one reducer turns events into scene state                                 | skeleton |
