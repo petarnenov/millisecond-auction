@@ -1,0 +1,4 @@
+# Local agent state
+.claude/goal-runs/
+.codex/goal-runs/
+.claude/settings.local.json

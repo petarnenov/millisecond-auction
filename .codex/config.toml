@@ -1,0 +1,23 @@
+# do not edit: rendered from .claude/agents/{agents}.md
+# Project layer for Codex CLI; loads once this checkout is a trusted project.
+model_reasoning_effort = "low"
+
+[agents]
+default_subagent_model = "gpt-6-luna"
+default_subagent_reasoning_effort = "low"
+
+[agents.ma-micronaut-writer]
+description = "Writes production code for millisecond-auction: the pure Java 25 auction engine, the Micronaut API, the isolated bot runner, Flyway migrations and the React/TypeScript arena. Production code only; tests are handed to ma-micronaut-test-writer."
+config_file = "agents/ma-micronaut-writer.toml"
+
+[agents.ma-micronaut-test-writer]
+description = "Writes tests for millisecond-auction: auction rules and determinism, sandbox escapes and limits, Micronaut API, PostgreSQL and WebSocket reconnect, and the event-to-scene reducer. Maps changed branches to tests. Tests only; never edits production code."
+config_file = "agents/ma-micronaut-test-writer.toml"
+
+[agents.ma-micronaut-reviewer]
+description = "Read-only review of millisecond-auction changes: auction engine, Micronaut API, bot runner, Flyway migrations, React/TypeScript arena and tests against accepted criteria and project rulebooks. Checks engine purity, determinism, sandbox safety and test evidence."
+config_file = "agents/ma-micronaut-reviewer.toml"
+
+[agents.ma-lesson-reviewer]
+description = "Reviews one proposed ma.loop lesson before write-back: checks that it is stack-level, supported by evidence, correctly targeted and consistent with existing rules. Read-only."
+config_file = "agents/ma-lesson-reviewer.toml"
