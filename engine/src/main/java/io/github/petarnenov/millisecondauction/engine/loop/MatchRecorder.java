@@ -16,11 +16,13 @@ import java.util.List;
 /** Numbers the events of one match in the order in which they are recorded. */
 final class MatchRecorder {
   private final MatchId match;
+  private final MatchObserver observer;
   private final List<MatchEvent> events = new ArrayList<>();
   private int round;
 
-  MatchRecorder(MatchId match) {
+  MatchRecorder(MatchId match, MatchObserver observer) {
     this.match = match;
+    this.observer = observer;
   }
 
   void start(MatchConfiguration configuration) {
@@ -75,6 +77,8 @@ final class MatchRecorder {
   }
 
   private void add(EventPayload payload) {
-    events.add(new MatchEvent(match, events.size() + 1L, round, payload));
+    MatchEvent event = new MatchEvent(match, events.size() + 1L, round, payload);
+    events.add(event);
+    observer.recorded(event);
   }
 }

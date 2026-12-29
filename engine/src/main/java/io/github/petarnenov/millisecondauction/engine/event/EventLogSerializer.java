@@ -12,12 +12,13 @@ import java.util.stream.Collectors;
 public final class EventLogSerializer {
   public byte[] serialize(EventLog log) {
     return log.events().stream()
-        .map(EventLogSerializer::lineOf)
+        .map(event -> line(event) + "\n")
         .collect(Collectors.joining())
         .getBytes(StandardCharsets.UTF_8);
   }
 
-  private static String lineOf(MatchEvent event) {
+  /** The line of one event as it stands in the log, without its line end. */
+  public String line(MatchEvent event) {
     JsonLine line =
         new JsonLine()
             .text("match", event.match().value().toString())

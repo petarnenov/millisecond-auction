@@ -45,6 +45,7 @@ import io.github.petarnenov.millisecondauction.engine.match.MatchFormat;
 import io.github.petarnenov.millisecondauction.engine.standings.BotStanding;
 import io.github.petarnenov.millisecondauction.engine.standings.Standings;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -308,6 +309,32 @@ class MatchLoopTest {
     assertEquals(2, port.view(1, 1).jobs().getFirst().remaining());
     assertEquals(96, port.view(2, 1).credits());
     assertEquals(1, port.view(2, 1).jobs().getFirst().remaining());
+  }
+
+  @Test
+  void theObserverIsToldExactlyTheEventsOfTheLogInOrder() {
+    var observed = new ArrayList<MatchEvent>();
+    var loop = new MatchLoop(port(MatchLoopTest::busyBot));
+
+    var log = loop.play(MATCH, busyMatch(SEED).configuration(), observed::add);
+
+    assertEquals(log.events(), observed);
+  }
+
+  @Test
+  void theObserverHasTheEventsOfARoundBeforeTheNextRoundIsDecided() {
+    var observed = new ArrayList<MatchEvent>();
+    var roundsSeenWhenAsked = new ArrayList<Integer>();
+    var answers = port(view -> idle());
+    DecisionPort watching =
+        views -> {
+          roundsSeenWhenAsked.add(observed.getLast().round());
+          return answers.decide(views);
+        };
+
+    new MatchLoop(watching).play(MATCH, match().rounds(3).configuration(), observed::add);
+
+    assertEquals(List.of(0, 1, 2), roundsSeenWhenAsked);
   }
 
   @Test

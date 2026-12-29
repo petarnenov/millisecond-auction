@@ -38,17 +38,21 @@ public class MatchRecords {
     return match;
   }
 
-  /** Stores the log and the standings together, unless the match is no longer running. */
+  /**
+   * Stores the log and the standings together. Returns false, and stores nothing, when the match is
+   * no longer running.
+   */
   @UsesStore
   @Transactional
-  public void finish(EventLog log) {
+  public boolean finish(EventLog log) {
     UUID matchId = log.match().value();
     if (!matches.markFinished(matchId)) {
       LOG.warn("Match {} was no longer running, so its result is not stored", matchId);
-      return;
+      return false;
     }
     matches.appendEvents(log);
     matches.recordStandings(matchId, Standings.of(log));
+    return true;
   }
 
   @UsesStore

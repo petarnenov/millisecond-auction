@@ -3,6 +3,7 @@ package io.github.petarnenov.millisecondauction.api.adapter.in.rest;
 import io.github.petarnenov.millisecondauction.api.adapter.out.persistence.TestDatabase;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.core.type.Argument;
+import io.micronaut.inject.qualifiers.Qualifiers;
 import io.micronaut.json.JsonMapper;
 import io.micronaut.runtime.server.EmbeddedServer;
 import java.io.IOException;
@@ -61,6 +62,10 @@ public final class TestApi implements AutoCloseable {
 
   public <T> T bean(Class<T> type) {
     return context.getBean(type);
+  }
+
+  public <T> T bean(Class<T> type, String name) {
+    return context.getBean(type, Qualifiers.byName(name));
   }
 
   public HttpResponse<String> get(String path) {

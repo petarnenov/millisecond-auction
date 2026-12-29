@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import io.github.petarnenov.millisecondauction.api.application.live.EventStream;
+import io.github.petarnenov.millisecondauction.api.application.live.FeedAbortedException;
+import io.github.petarnenov.millisecondauction.api.application.live.LiveMatches;
 import io.github.petarnenov.millisecondauction.api.application.strategy.StrategyStore;
 import io.github.petarnenov.millisecondauction.api.domain.match.MatchSetup;
 import io.github.petarnenov.millisecondauction.api.domain.match.MatchStatus;
@@ -16,7 +19,9 @@ import io.github.petarnenov.millisecondauction.api.domain.strategy.StrategyVersi
 import io.github.petarnenov.millisecondauction.engine.bot.BotView;
 import io.github.petarnenov.millisecondauction.engine.bot.Decision;
 import io.github.petarnenov.millisecondauction.engine.bot.MatchVoidedException;
+import io.github.petarnenov.millisecondauction.engine.event.EventLogSerializer;
 import io.github.petarnenov.millisecondauction.engine.match.ThinkingFeeRate;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -46,6 +51,7 @@ class PlayMatchTest {
   private final FakeMatchStore matches = new FakeMatchStore();
   private final MatchRecords records = new MatchRecords(matches, new KnownStrategies());
   private final List<Runnable> handedOver = new ArrayList<>();
+  private final LiveMatches liveMatches = new LiveMatches();
 
   @Test
   void storesTheMatchBeforeItIsHandedOverAndPlaysItLater() {
@@ -67,7 +73,7 @@ class PlayMatchTest {
   @Test
   void storesAndPlaysNothingForAVersionThatDoesNotExist() {
     var setup = new MatchSetup(List.of(VERSION, new UUID(3, 3)), 1, new ThinkingFeeRate(0, 1));
-    var startMatch = new StartMatch(records, new PlayMatch(SILENT_BOTS, records), handedOver::add);
+    var startMatch = startMatch(SILENT_BOTS, handedOver::add);
 
     assertThrows(UnknownStrategyException.class, () -> startMatch.start(setup));
 
@@ -158,8 +164,109 @@ class PlayMatchTest {
     assertEquals(MatchStatus.VOID, matches.status);
   }
 
+  @Test
+  void opensTheFeedOfAMatchBeforeItIsHandedOver() {
+    var openAtHandOver = new ArrayList<Boolean>();
+    Executor executor = match -> openAtHandOver.add(liveMatches.find(matches.matchId).isPresent());
+
+    start(SILENT_BOTS, executor);
+
+    assertEquals(List.of(true), openAtHandOver);
+  }
+
+  @Test
+  void feedsTheViewersTheLinesOfTheStoredLogAndConfirmsThemOnceItIsStored()
+      throws InterruptedException {
+    var viewer = startAndWatch(SILENT_BOTS);
+
+    handedOver.getFirst().run();
+
+    var serialized =
+        new String(new EventLogSerializer().serialize(matches.appended), StandardCharsets.UTF_8);
+    assertEquals(serialized.lines().toList(), readToTheEnd(viewer));
+    assertEquals(Optional.empty(), liveMatches.find(matches.matchId));
+  }
+
+  @ParameterizedTest
+  @MethodSource("failures")
+  void abortsTheFeedOfAMatchThatEndsWithoutAResult(Supplier<Throwable> failure) {
+    var viewer = startAndWatch(failing(failure.get()));
+
+    handedOver.getFirst().run();
+
+    assertAborted(viewer);
+  }
+
+  @Test
+  void abortsTheFeedOfAMatchWhoseResultCannotBeStored() {
+    matches.finishFailure = new IllegalStateException("store");
+    var viewer = startAndWatch(SILENT_BOTS);
+
+    handedOver.getFirst().run();
+
+    assertAborted(viewer);
+  }
+
+  @Test
+  void abortsTheFeedWhenEvenTheVoidCannotBeStored() {
+    matches.voidFailure = new IllegalStateException("store");
+    var viewer = startAndWatch(failing(new IllegalStateException("defect")));
+
+    handedOver.getFirst().run();
+
+    assertAborted(viewer);
+  }
+
+  @Test
+  void abortsTheFeedOfAMatchThatIsNoLongerRunningWhenItsResultComes() {
+    var viewer = startAndWatch(SILENT_BOTS);
+    matches.status = MatchStatus.VOID;
+
+    handedOver.getFirst().run();
+
+    assertAborted(viewer);
+  }
+
+  @Test
+  void abortsTheFeedOfAMatchThatCannotBeHandedOver() {
+    var viewers = new ArrayList<EventStream>();
+    Executor closed =
+        match -> {
+          viewers.add(liveMatches.find(matches.matchId).orElseThrow().from(1));
+          throw new RejectedExecutionException("closed");
+        };
+
+    assertThrows(RejectedExecutionException.class, () -> start(SILENT_BOTS, closed));
+
+    assertAborted(viewers.getFirst());
+  }
+
+  private EventStream startAndWatch(DecisionPorts ports) {
+    start(ports, handedOver::add);
+    return liveMatches.find(matches.matchId).orElseThrow().from(1);
+  }
+
+  // The feed has ended when this is called, so no read waits.
+  private void assertAborted(EventStream viewer) {
+    assertThrows(FeedAbortedException.class, () -> readToTheEnd(viewer));
+    assertEquals(Optional.empty(), liveMatches.find(matches.matchId));
+  }
+
+  private static List<String> readToTheEnd(EventStream viewer) throws InterruptedException {
+    var lines = new ArrayList<String>();
+    for (var line = viewer.next(); line.isPresent(); line = viewer.next()) {
+      lines.add(line.get());
+    }
+    return lines;
+  }
+
   private void start(DecisionPorts ports, Executor executor) {
-    new StartMatch(records, new PlayMatch(ports, records), executor).start(SETUP);
+    startMatch(ports, executor).start(SETUP);
+  }
+
+  private StartMatch startMatch(DecisionPorts ports, Executor executor) {
+    var playMatch = new PlayMatch(ports, records, liveMatches);
+    return new StartMatch(records, playMatch, liveMatches, executor);
   }
 
   private static DecisionPorts failing(Throwable failure) {

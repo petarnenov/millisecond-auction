@@ -19,7 +19,7 @@ micronaut {
 // class path of the API.
 val runnerLibraries = project(":bot-runner").layout.buildDirectory.dir("install/bot-runner/lib")
 
-tasks.test {
+tasks.withType<Test>().configureEach {
     dependsOn(":bot-runner:installDist")
     inputs
         .files(runnerLibraries)
@@ -31,6 +31,23 @@ tasks.test {
             .get()
             .asFile.absolutePath,
     )
+}
+
+tasks.test {
+    useJUnitPlatform { excludeTags("performance") }
+}
+
+tasks.register<Test>("performanceTest") {
+    description = "Measures the latency of the live event stream."
+    group = "verification"
+    testClassesDirs =
+        sourceSets.test
+            .get()
+            .output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("performance") }
+    testLogging.showStandardStreams = true
+    outputs.upToDateWhen { false }
 }
 
 val houseMatchLogs = layout.buildDirectory.dir("house-match")
@@ -73,6 +90,7 @@ dependencies {
     implementation(libs.micronaut.data.jdbc)
     implementation(libs.micronaut.management)
     implementation(libs.micronaut.serde.jackson)
+    implementation(libs.micronaut.websocket)
     runtimeOnly(libs.micronaut.jdbc.hikari)
     runtimeOnly(libs.micronaut.flyway)
     runtimeOnly(libs.flyway.postgresql)

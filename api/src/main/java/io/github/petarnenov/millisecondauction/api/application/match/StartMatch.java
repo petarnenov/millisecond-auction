@@ -1,10 +1,13 @@
 package io.github.petarnenov.millisecondauction.api.application.match;
 
+import io.github.petarnenov.millisecondauction.api.application.live.LiveMatches;
+import io.github.petarnenov.millisecondauction.api.application.live.MatchFeed;
 import io.github.petarnenov.millisecondauction.api.domain.match.MatchSetup;
 import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import java.util.UUID;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 
 /** Stores a match and hands it over to be played, without waiting for its end. */
 @Singleton
@@ -15,18 +18,35 @@ public class StartMatch {
 
   private final MatchRecords records;
   private final PlayMatch playMatch;
+  private final LiveMatches liveMatches;
   private final Executor executor;
 
-  StartMatch(MatchRecords records, PlayMatch playMatch, @Named(EXECUTOR) Executor executor) {
+  StartMatch(
+      MatchRecords records,
+      PlayMatch playMatch,
+      LiveMatches liveMatches,
+      @Named(EXECUTOR) Executor executor) {
     this.records = records;
     this.playMatch = playMatch;
+    this.liveMatches = liveMatches;
     this.executor = executor;
   }
 
   public UUID start(MatchSetup setup) {
     // The match has to be committed before another thread can end it.
     ScheduledMatch match = records.open(setup);
-    executor.execute(() -> playMatch.play(match));
-    return match.id().value();
+    UUID matchId = match.id().value();
+    // The feed is open before anyone learns the ID, so a waiting match can be watched.
+    handOver(match, liveMatches.open(matchId));
+    return matchId;
+  }
+
+  private void handOver(ScheduledMatch match, MatchFeed feed) {
+    try {
+      executor.execute(() -> playMatch.play(match, feed));
+    } catch (RejectedExecutionException rejected) {
+      liveMatches.abort(match.id().value());
+      throw rejected;
+    }
   }
 }

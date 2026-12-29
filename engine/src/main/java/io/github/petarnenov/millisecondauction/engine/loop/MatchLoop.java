@@ -16,8 +16,12 @@ public final class MatchLoop {
   }
 
   public EventLog play(MatchId id, MatchConfiguration configuration) {
+    return play(id, configuration, event -> {});
+  }
+
+  public EventLog play(MatchId id, MatchConfiguration configuration, MatchObserver observer) {
     Match match = new Match(configuration);
-    MatchRecorder recorder = new MatchRecorder(id);
+    MatchRecorder recorder = new MatchRecorder(id, observer);
     recorder.start(configuration);
     while (!match.isFinished()) {
       recorder.record(match.playRound(port));
