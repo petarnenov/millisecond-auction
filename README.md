@@ -50,9 +50,24 @@ docker compose down --volumes
 | ------------------- | ------------------ | ------- |
 | `APP_PORT`          | `8088`             | port of the app, reachable from this machine only |
 | `DATABASE_PASSWORD` | `development-only` | password of the database of this stack |
+| `ARGUSLOG_DSN`      | empty              | Arguslog address for errors of the API; empty turns reporting off |
+| `VITE_ARGUSLOG_DSN` | empty              | Arguslog address for errors of the web app; empty turns reporting off |
+| `GIT_SHA`           | `dev`              | release that both report |
 
 Set a variable before the command, for example `APP_PORT=8090 docker compose up --build --wait`, or in a `.env` file next
 to `compose.yaml`, which git ignores.
+
+The two Arguslog addresses differ when Arguslog runs on this machine. The browser reaches it at `localhost`, but in the
+container of the API that name means the container. Use the IP address of the host there, which is `192.168.65.254` by
+default in Docker Desktop. The name `host.docker.internal` does not work with an Arguslog without TLS, because the SDK then
+uses `https`:
+
+```sh
+ARGUSLOG_DSN=arguslog://<key>@192.168.65.254:8080/api/<project>
+VITE_ARGUSLOG_DSN=arguslog://<key>@localhost:8080/api/<project>
+```
+
+`VITE_ARGUSLOG_DSN` and `GIT_SHA` become part of the web app when it is built, so start with `--build` after changing them.
 
 PostgreSQL applies `DATABASE_PASSWORD` only to an empty data volume. To change it later, remove the data first.
 

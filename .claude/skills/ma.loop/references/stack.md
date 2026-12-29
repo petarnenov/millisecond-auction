@@ -593,8 +593,10 @@ The charged count was identical in every run. The counted statements varied only
 - Only `frontend` is published, on `127.0.0.1:8088`. nginx serves the app and passes `/api/` and `/ws/` on to the API;
   `/health` and `/metrics` are not reachable from outside. It looks the address of the API up again, so a recreated API needs
   no restart of the web server.
-- Variables: `APP_PORT` (8088) and `DATABASE_PASSWORD`, whose default stands only in `compose.yaml`. The runner containers
-  get no variables. PostgreSQL applies the password only to an empty data volume.
+- Variables: `APP_PORT` (8088) and `DATABASE_PASSWORD`, whose default stands only in `compose.yaml`; `ARGUSLOG_DSN` for the
+  API and the build argument `VITE_ARGUSLOG_DSN` for the frontend, both empty by default; `GIT_SHA` (`dev`) as the release of
+  both. The Java SDK uses `http` only for `localhost`, `127.*` and private IP addresses. The runner containers get no
+  variables. PostgreSQL applies the password only to an empty data volume.
 - The API reaches each runner over the sockets `calls.sock` and `lease.sock` in a volume that only the two share. A call that
   cannot be cancelled ends the runner through its lease, and Docker starts a new one. When the API ends, both runners do too.
 - Two calls run at once in a runner container. The runner needs a home directory: without one GraalJS cannot unpack its
