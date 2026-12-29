@@ -7,8 +7,9 @@ The engine module plays a match and returns its event log. The bot runner execut
 the API holds the adapter that calls it, the house bots, a command that plays a match between them and the operations
 that save, validate and list strategies, that play matches and store their event logs in PostgreSQL, and that stream the
 events of a match over WebSocket. The rest of the API is planned. The frontend shows a live or finished match in a plain
-2D view; the rest of it is planned. Everything else INTENT.md proposes is planned until a build file or source proves
-it; write `TODO(target)` instead of inventing a version, command or path.
+2D view; the rest of it is planned. Docker Compose runs all of this with one command, see README.md. Everything else
+INTENT.md proposes is planned until a build file or source proves it; write `TODO(target)` instead of inventing a
+version, command or path.
 
 ## Worktree
 

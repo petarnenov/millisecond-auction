@@ -1,20 +1,11 @@
 package io.github.petarnenov.millisecondauction.api.adapter.out.runner;
 
 import io.github.petarnenov.millisecondauction.runnerprotocol.message.DecisionRequest;
-import io.github.petarnenov.millisecondauction.runnerprotocol.message.RequestCodec;
-import io.github.petarnenov.millisecondauction.runnerprotocol.message.ResponseCodec;
 import io.github.petarnenov.millisecondauction.runnerprotocol.message.RunnerHandshake;
 import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyResult;
-import java.io.BufferedInputStream;
-import java.io.BufferedOutputStream;
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.net.UnixDomainSocketAddress;
-import java.nio.channels.Channels;
-import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,18 +24,18 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /** One runner child process with an empty environment and a private directory for its socket. */
-final class RunnerProcess implements AutoCloseable {
+final class RunnerProcess implements Runner {
 
   private static final Logger LOG = LoggerFactory.getLogger(RunnerProcess.class);
 
   private final Process process;
   private final Path directory;
-  private final Path socket;
+  private final RunnerCall calls;
 
-  private RunnerProcess(Process process, Path directory, Path socket) {
+  private RunnerProcess(Process process, Path directory, RunnerCall calls) {
     this.process = process;
     this.directory = directory;
-    this.socket = socket;
+    this.calls = calls;
   }
 
   /** Returns a runner that is ready, or leaves neither a process nor a directory behind. */
@@ -64,19 +55,13 @@ final class RunnerProcess implements AutoCloseable {
     }
   }
 
-  StrategyResult exchange(DecisionRequest request) throws IOException {
-    try (SocketChannel channel = SocketChannel.open(UnixDomainSocketAddress.of(socket));
-        DataOutputStream out =
-            new DataOutputStream(new BufferedOutputStream(Channels.newOutputStream(channel)));
-        DataInputStream in =
-            new DataInputStream(new BufferedInputStream(Channels.newInputStream(channel)))) {
-      RequestCodec.write(request, out);
-      out.flush();
-      return ResponseCodec.read(in, request.limits());
-    }
+  @Override
+  public StrategyResult exchange(DecisionRequest request) throws IOException {
+    return calls.exchange(request);
   }
 
-  boolean isAlive() {
+  @Override
+  public boolean isAlive() {
     return process.isAlive();
   }
 
@@ -102,7 +87,7 @@ final class RunnerProcess implements AutoCloseable {
             .directory(directory.toFile())
             .redirectError(settings.errorOutput());
     builder.environment().clear();
-    return new RunnerProcess(builder.start(), directory, socket);
+    return new RunnerProcess(builder.start(), directory, new RunnerCall(socket));
   }
 
   // The read runs on its own thread, because a read from a process cannot be timed out.

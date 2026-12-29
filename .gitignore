@@ -3,8 +3,9 @@
 .codex/goal-runs/
 .claude/settings.local.json
 
-# Local secrets: access tokens and DSNs
+# Local secrets: access tokens, DSNs and the settings that Compose reads
 .mcp.json
+.env
 .env.local
 .env*.local
 

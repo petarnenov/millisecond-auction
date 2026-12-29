@@ -1,0 +1,99 @@
+name: millisecond-auction
+
+# development-only is a password for this local run only, never for a reachable server. PostgreSQL
+# applies DATABASE_PASSWORD when it creates the data volume.
+x-database-password: &database-password ${DATABASE_PASSWORD:-development-only}
+
+# A runner executes hostile strategies: no network, no secrets, no environment entry.
+x-bot-runner: &bot-runner
+  build:
+    context: .
+    target: bot-runner
+  network_mode: none
+  cpus: 2
+  mem_limit: 2g
+  memswap_limit: 2g
+  restart: on-failure
+  healthcheck:
+    test: ["CMD", "test", "-S", "/run/bot-runner/lease.sock"]
+    interval: 2s
+    timeout: 2s
+    retries: 30
+
+services:
+  postgres:
+    image: postgres:17.12-alpine3.25
+    environment:
+      POSTGRES_DB: millisecond_auction
+      POSTGRES_USER: millisecond
+      POSTGRES_PASSWORD: *database-password
+    networks: [database]
+    volumes:
+      - database-data:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: the temporary server of the first initialisation does not listen there.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "millisecond", "-d", "millisecond_auction"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  bot-runner-matches:
+    <<: *bot-runner
+    volumes:
+      - matches-socket:/run/bot-runner
+
+  bot-runner-validations:
+    <<: *bot-runner
+    volumes:
+      - validations-socket:/run/bot-runner
+
+  api:
+    build:
+      context: .
+      target: api
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/millisecond_auction
+      DATABASE_USERNAME: millisecond
+      DATABASE_PASSWORD: *database-password
+      BOT_RUNNER_SOCKETS: /run/bot-runners
+    networks: [database, web]
+    volumes:
+      - matches-socket:/run/bot-runners/matches
+      - validations-socket:/run/bot-runners/validations
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 2s
+      # A request can wait for a database connection.
+      timeout: 5s
+      retries: 30
+    depends_on:
+      postgres:
+        condition: service_healthy
+      bot-runner-matches:
+        condition: service_healthy
+      bot-runner-validations:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: frontend
+    networks: [web]
+    ports:
+      - "127.0.0.1:${APP_PORT:-8088}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    depends_on:
+      api:
+        condition: service_healthy
+
+networks:
+  database:
+  web:
+
+volumes:
+  database-data:
+  matches-socket:
+  validations-socket:

@@ -41,7 +41,7 @@ public final class RunnerWorkspace implements AutoCloseable {
   }
 
   /** The documented command of the installed bot runner. */
-  static List<String> botRunnerCommand() {
+  public static List<String> botRunnerCommand() {
     if (!Files.isDirectory(RUNNER_LIBRARIES)) {
       throw new IllegalStateException("run :bot-runner:installDist before the api tests");
     }
@@ -54,7 +54,7 @@ public final class RunnerWorkspace implements AutoCloseable {
         "io.github.petarnenov.millisecondauction.botrunner.BotRunnerApplication");
   }
 
-  static StrategySource strategy(String name) {
+  public static StrategySource strategy(String name) {
     String resource = "/strategies/" + name + ".js";
     try (InputStream source = RunnerWorkspace.class.getResourceAsStream(resource)) {
       return new StrategySource(new String(source.readAllBytes(), StandardCharsets.UTF_8));

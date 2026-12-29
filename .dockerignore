@@ -1,0 +1,16 @@
+# Allow list: only what the Gradle build of the images reads.
+*
+!gradlew
+!gradle
+!gradle.properties
+!settings.gradle.kts
+!build.gradle.kts
+!engine/build.gradle.kts
+!engine/src/main
+!runner-protocol/build.gradle.kts
+!runner-protocol/src/main
+!api/build.gradle.kts
+!api/src/main
+!bot-runner/build.gradle.kts
+!bot-runner/src/main
+**/.env*

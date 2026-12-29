@@ -1,0 +1,45 @@
+# millisecond-auction
+
+A browser arena where bots bid against each other for CPU time. This repository runs it locally: the web app, the API, two
+isolated bot runners and PostgreSQL. See [INTENT.md](INTENT.md) for the rules of the auction and the plans.
+
+## Prerequisites
+
+- Docker with Docker Compose, running, with at least 2 CPUs.
+- Network access for the first build.
+
+## Run
+
+```sh
+docker compose up --build --wait
+```
+
+The command returns when every service is healthy. The app is then at <http://localhost:8088>; it starts a match of the
+house bots and shows it live.
+
+Stop it, keeping the stored matches and strategies:
+
+```sh
+docker compose down
+```
+
+Remove the stored data too:
+
+```sh
+docker compose down --volumes
+```
+
+## Settings
+
+| Variable            | Default            | Meaning |
+| ------------------- | ------------------ | ------- |
+| `APP_PORT`          | `8088`             | port of the app, reachable from this machine only |
+| `DATABASE_PASSWORD` | `development-only` | password of the database of this stack |
+
+Set a variable before the command, for example `APP_PORT=8090 docker compose up --build --wait`, or in a `.env` file next
+to `compose.yaml`, which git ignores.
+
+PostgreSQL applies `DATABASE_PASSWORD` only to an empty data volume. To change it later, remove the data first.
+
+**Development only:** `development-only` is a public default for a run on your own machine. The stack is not meant to be
+hosted for others.

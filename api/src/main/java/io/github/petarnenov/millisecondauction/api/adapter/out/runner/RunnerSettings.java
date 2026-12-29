@@ -1,5 +1,6 @@
 package io.github.petarnenov.millisecondauction.api.adapter.out.runner;
 
+import java.io.IOException;
 import java.lang.ProcessBuilder.Redirect;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -12,7 +13,8 @@ import java.util.Objects;
  * socket path has a limit of about 104 characters.
  */
 public record RunnerSettings(
-    List<String> command, Path runtimeDirectory, Duration startTimeout, Redirect errorOutput) {
+    List<String> command, Path runtimeDirectory, Duration startTimeout, Redirect errorOutput)
+    implements RunnerStarter {
 
   public static final Duration DEFAULT_START_TIMEOUT = Duration.ofSeconds(10);
 
@@ -32,5 +34,10 @@ public record RunnerSettings(
 
   public RunnerSettings(List<String> command, Path runtimeDirectory) {
     this(command, runtimeDirectory, DEFAULT_START_TIMEOUT);
+  }
+
+  @Override
+  public Runner start() throws IOException, InterruptedException {
+    return RunnerProcess.start(this);
   }
 }
