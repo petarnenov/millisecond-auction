@@ -35,7 +35,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 @Timeout(value = 2, unit = TimeUnit.MINUTES)
 class ScriptedRunnerTest {
 
-  private static final int VERSION = 1;
+  private static final int VERSION = 2;
   private static final int DECIDED = 1;
   private static final int FAILED = 2;
 
@@ -58,7 +58,7 @@ class ScriptedRunnerTest {
         answer(
             "wrong version",
             out -> {
-              out.writeByte(2);
+              out.writeByte(1);
               out.writeByte(FAILED);
               out.writeByte(1);
               out.writeLong(1);

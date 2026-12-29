@@ -107,12 +107,14 @@ final class HardenedContext implements AutoCloseable {
     return argument;
   }
 
+  /** Parses the strategy module without running any of it. */
+  void parse(StrategySource source) {
+    context.parse(module(source));
+  }
+
   /** The exports of the strategy module. */
   Value load(StrategySource source) {
-    return context.eval(
-        Source.newBuilder("js", source.code(), "strategy.mjs")
-            .mimeType("application/javascript+module")
-            .buildLiteral());
+    return context.eval(module(source));
   }
 
   Value parse(String json) {
@@ -157,6 +159,12 @@ final class HardenedContext implements AutoCloseable {
   @Override
   public void close() {
     context.close();
+  }
+
+  private static Source module(StrategySource source) {
+    return Source.newBuilder("js", source.code(), "strategy.mjs")
+        .mimeType("application/javascript+module")
+        .buildLiteral();
   }
 
   private boolean test(String predicate, Value value) {

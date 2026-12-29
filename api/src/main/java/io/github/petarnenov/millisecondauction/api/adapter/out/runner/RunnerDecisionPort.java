@@ -1,9 +1,9 @@
 package io.github.petarnenov.millisecondauction.api.adapter.out.runner;
 
+import io.github.petarnenov.millisecondauction.api.application.strategy.TrialPort;
 import io.github.petarnenov.millisecondauction.engine.bot.BotId;
 import io.github.petarnenov.millisecondauction.engine.bot.BotView;
 import io.github.petarnenov.millisecondauction.engine.bot.Decision;
-import io.github.petarnenov.millisecondauction.engine.bot.DecisionPort;
 import io.github.petarnenov.millisecondauction.engine.bot.MatchVoidedException;
 import io.github.petarnenov.millisecondauction.runnerprotocol.message.DecisionRequest;
 import io.github.petarnenov.millisecondauction.runnerprotocol.strategy.StrategyFailure;
@@ -19,17 +19,19 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Asks a runner process for the decisions of one match, and keeps the memory of its bots. Not safe
  * for concurrent rounds.
  */
-public final class RunnerDecisionPort implements DecisionPort {
+public final class RunnerDecisionPort implements TrialPort {
 
   /** Time for all answers of one round; the start of a runner is not part of it. */
   public static final Duration DEFAULT_SAFETY_STOP = Duration.ofSeconds(10);
@@ -40,6 +42,8 @@ public final class RunnerDecisionPort implements DecisionPort {
   private final Map<BotId, StrategySource> sources;
   private final Duration safetyStop;
   private final Map<BotId, StrategyMemory> memories = new HashMap<>();
+
+  private final Map<BotId, StrategyFailure> lastFailures = new HashMap<>();
 
   public RunnerDecisionPort(RunnerHost host, Map<BotId, StrategySource> sources) {
     this(host, sources, DEFAULT_SAFETY_STOP);
@@ -70,6 +74,11 @@ public final class RunnerDecisionPort implements DecisionPort {
     Map<BotId, Decision> decisions = new LinkedHashMap<>();
     results.forEach((bot, result) -> decisions.put(bot, EngineTranslation.decision(result)));
     return decisions;
+  }
+
+  @Override
+  public Optional<StrategyFailure> failureOf(BotId bot) {
+    return Optional.ofNullable(lastFailures.get(bot));
   }
 
   private DecisionRequest request(BotView view) {
@@ -133,7 +142,8 @@ public final class RunnerDecisionPort implements DecisionPort {
   private static StrategyResult known(Future<StrategyResult> answer) {
     return switch (answer.state()) {
       case SUCCESS -> answer.resultNow();
-      case CANCELLED -> throw new MatchVoidedException();
+      case CANCELLED ->
+          throw new MatchVoidedException(new TimeoutException("the safety stop ended a call"));
       case FAILED -> throw failureOf(answer.exceptionNow());
       case RUNNING -> throw new IllegalStateException("a call outlived the safety stop");
     };
@@ -149,8 +159,12 @@ public final class RunnerDecisionPort implements DecisionPort {
   }
 
   private void remember(BotId bot, StrategyResult result) {
-    if (result instanceof StrategyResult.Decided decided) {
-      memories.put(bot, decided.memory());
+    switch (result) {
+      case StrategyResult.Decided decided -> {
+        memories.put(bot, decided.memory());
+        lastFailures.remove(bot);
+      }
+      case StrategyResult.Failed failed -> lastFailures.put(bot, failed.reason());
     }
   }
 }

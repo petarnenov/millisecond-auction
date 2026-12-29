@@ -20,6 +20,8 @@ public final class ResponseCodec {
   private static final int INVALID_OUTPUT = 1;
   private static final int EXCEPTION = 2;
   private static final int LIMIT_EXCEEDED = 3;
+  private static final int SYNTAX_ERROR = 4;
+  private static final int MISSING_DECIDE = 5;
 
   private ResponseCodec() {}
 
@@ -94,6 +96,8 @@ public final class ResponseCodec {
       case INVALID_OUTPUT -> INVALID_OUTPUT;
       case EXCEPTION -> EXCEPTION;
       case LIMIT_EXCEEDED -> LIMIT_EXCEEDED;
+      case SYNTAX_ERROR -> SYNTAX_ERROR;
+      case MISSING_DECIDE -> MISSING_DECIDE;
     };
   }
 
@@ -102,6 +106,8 @@ public final class ResponseCodec {
       case INVALID_OUTPUT -> StrategyFailure.INVALID_OUTPUT;
       case EXCEPTION -> StrategyFailure.EXCEPTION;
       case LIMIT_EXCEEDED -> StrategyFailure.LIMIT_EXCEEDED;
+      case SYNTAX_ERROR -> StrategyFailure.SYNTAX_ERROR;
+      case MISSING_DECIDE -> StrategyFailure.MISSING_DECIDE;
       default -> throw new MalformedMessageException("unknown failure reason");
     };
   }

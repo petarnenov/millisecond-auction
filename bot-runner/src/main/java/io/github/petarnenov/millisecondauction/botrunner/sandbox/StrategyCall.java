@@ -69,9 +69,19 @@ final class StrategyCall {
   }
 
   private StrategyResult decide(HardenedContext context, StrategySource source, Value argument) {
+    // Only the parser's error is a syntax error: running code can throw a SyntaxError of its own.
+    try {
+      context.parse(source);
+    } catch (PolyglotException error) {
+      if (!error.isSyntaxError()) {
+        throw error;
+      }
+      meter.observe(error);
+      return failed(StrategyFailure.SYNTAX_ERROR);
+    }
     Value decide = context.load(source).getMember("decide");
     if (decide == null || !decide.canExecute()) {
-      return failed(StrategyFailure.EXCEPTION);
+      return failed(StrategyFailure.MISSING_DECIDE);
     }
     Value returned = decide.execute(argument);
     if (meter.isExceeded()) {

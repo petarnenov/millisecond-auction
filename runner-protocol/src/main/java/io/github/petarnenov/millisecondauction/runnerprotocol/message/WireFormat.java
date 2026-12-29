@@ -8,7 +8,7 @@ import java.io.IOException;
 /** What a request and a response have in common. */
 final class WireFormat {
 
-  static final int VERSION = 1;
+  static final int VERSION = 2;
 
   private WireFormat() {}
 

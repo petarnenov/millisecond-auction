@@ -1,0 +1,12 @@
+<configuration>
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%d{ISO8601} %-5level %logger - %msg%n</pattern>
+    </encoder>
+  </appender>
+
+  <!-- Nothing below INFO: the framework logs request content there, strategy code included. -->
+  <root level="INFO">
+    <appender-ref ref="CONSOLE"/>
+  </root>
+</configuration>

@@ -53,10 +53,33 @@ tasks.register<JavaExec>("playHouseMatch") {
     doFirst { logDirectory.mkdirs() }
 }
 
+tasks.named<JavaExec>("run") {
+    dependsOn(":bot-runner:installDist")
+    environment(
+        "BOT_RUNNER_LIB",
+        runnerLibraries
+            .get()
+            .asFile.absolutePath,
+    )
+}
+
 dependencies {
+    // Micronaut Data classes name its annotations, and javac warns when it cannot read them.
+    compileOnly(libs.jackson.databind)
+    annotationProcessor(libs.micronaut.data.processor)
+    annotationProcessor(libs.micronaut.serde.processor)
     implementation(project(":engine"))
     implementation(project(":runner-protocol"))
+    implementation(libs.micronaut.data.jdbc)
+    implementation(libs.micronaut.management)
+    implementation(libs.micronaut.serde.jackson)
+    runtimeOnly(libs.micronaut.jdbc.hikari)
+    runtimeOnly(libs.micronaut.flyway)
+    runtimeOnly(libs.flyway.postgresql)
+    runtimeOnly(libs.postgresql)
+    runtimeOnly(libs.micronaut.micrometer.core)
+    testImplementation(libs.micronaut.http.client)
+    testImplementation(libs.testcontainers.postgresql)
     runtimeOnly(libs.arguslog.micronaut)
-    runtimeOnly(libs.micronaut.serde.jackson)
     runtimeOnly(libs.logback.classic)
 }

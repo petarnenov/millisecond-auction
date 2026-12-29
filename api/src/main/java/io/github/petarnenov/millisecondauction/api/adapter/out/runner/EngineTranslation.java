@@ -69,7 +69,7 @@ final class EngineTranslation {
   private static DecisionFailure failure(StrategyFailure reason) {
     return switch (reason) {
       case INVALID_OUTPUT -> DecisionFailure.INVALID_OUTPUT;
-      case EXCEPTION -> DecisionFailure.EXCEPTION;
+      case EXCEPTION, SYNTAX_ERROR, MISSING_DECIDE -> DecisionFailure.EXCEPTION;
       case LIMIT_EXCEEDED -> DecisionFailure.LIMIT_EXCEEDED;
     };
   }
