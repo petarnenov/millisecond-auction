@@ -1,12 +1,34 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { EDITOR_ADDRESS } from './opening/address';
 import type { Opening } from './opening/openMatch';
 import { MatchView } from './view/MatchView';
 
-export function App({ opening }: { readonly opening: Promise<Opening> }) {
+// Loaded on demand, so that the match page does not download Monaco.
+const StrategyEditor = lazy(async () => {
+  const { StrategyEditor } = await import('./editor/StrategyEditor');
+  return { default: StrategyEditor };
+});
+
+type PageProps =
+  | { readonly opening: Promise<Opening> }
+  | { readonly onStarted: (matchId: string) => void };
+
+export function App(page: PageProps) {
   return (
     <main>
       <h1>Millisecond Auction</h1>
-      <OpenedMatch opening={opening} />
+      {'opening' in page ? (
+        <>
+          <p className="page-link">
+            <a href={EDITOR_ADDRESS}>Write a strategy</a>
+          </p>
+          <OpenedMatch opening={page.opening} />
+        </>
+      ) : (
+        <Suspense fallback={<p>Opening the editor.</p>}>
+          <StrategyEditor onStarted={page.onStarted} />
+        </Suspense>
+      )}
     </main>
   );
 }

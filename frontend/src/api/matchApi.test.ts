@@ -1,10 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import {
-  listHouseVersionIds,
-  readEvents,
-  readStatus,
-  startMatch,
-} from './matchApi';
+import { readEvents, readStatus, startMatch } from './matchApi';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
@@ -31,17 +26,23 @@ afterEach(() => {
 const OPERATIONS = [
   ['status', () => readStatus('m', signal)],
   ['events', () => readEvents('m', 1, signal)],
-  ['strategies', () => listHouseVersionIds()],
   ['start', () => startMatch(NEW_MATCH)],
 ] as const;
 
+test.each([
+  ['status', 400, 'notFound', () => readStatus('m', signal)],
+  ['status', 404, 'notFound', () => readStatus('m', signal)],
+  ['events', 400, 'notFound', () => readEvents('m', 1, signal)],
+  ['events', 404, 'notFound', () => readEvents('m', 1, signal)],
+  ['start', 400, 'invalid', () => startMatch(NEW_MATCH)],
+  ['start', 404, 'notFound', () => startMatch(NEW_MATCH)],
+])('%s takes %i as %s', async (_, status, kind, call) => {
+  answers(json({ message: 'raw' }, status));
+
+  expect(await call()).toEqual({ kind });
+});
+
 describe.each(OPERATIONS)('%s', (_, call) => {
-  test.each([400, 404])('takes %i as not found', async (status) => {
-    answers(json({ message: 'raw' }, status));
-
-    expect(await call()).toEqual({ kind: 'notFound' });
-  });
-
   test.each([409, 500, 503])('takes %i as unavailable', async (status) => {
     answers(json({ message: 'raw' }, status));
 
@@ -83,7 +84,6 @@ test.each([
 
 test.each([
   ['status', () => readStatus('m', signal)],
-  ['strategies', () => listHouseVersionIds()],
   ['start', () => startMatch(NEW_MATCH)],
 ])('takes a broken %s body as unavailable', async (_, call) => {
   answers(new Response('<html>', { status: 200 }));
@@ -107,31 +107,6 @@ test('reads an empty event log as no lines', async () => {
 
   expect(await readEvents('m', 9, signal)).toEqual({ kind: 'ok', value: [] });
 });
-
-test('lists the versions of the house strategies only', async () => {
-  answers(
-    json([
-      { origin: 'HOUSE', versionId: 'a' },
-      { origin: 'USER', versionId: 'b' },
-      { origin: 'HOUSE', versionId: 'c' },
-    ]),
-  );
-
-  expect(await listHouseVersionIds()).toEqual({
-    kind: 'ok',
-    value: ['a', 'c'],
-  });
-  expect(fetch).toHaveBeenCalledWith('/api/strategies', {});
-});
-
-test.each([{}, [{ origin: 'HOUSE' }], [{ versionId: 'a' }], [null]])(
-  'takes the strategy list %j as unavailable',
-  async (body) => {
-    answers(json(body));
-
-    expect(await listHouseVersionIds()).toEqual(UNAVAILABLE);
-  },
-);
 
 test('posts the new match and answers with its ID', async () => {
   answers(json({ matchId: 'm' }, 201));

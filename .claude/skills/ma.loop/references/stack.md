@@ -3,9 +3,9 @@
 Verified from repository files on 2026-12-29. The repository holds `INTENT.md`, this delivery package, the auction
 engine, the bot runner with its protocol and a building skeleton of the rest: a Gradle build with four Java modules and
 one npm project; the API has a PostgreSQL schema, the operations of strategies and practice matches and the live event
-stream, and the frontend shows a live or finished match in a plain 2D view. Docker Compose runs all of it locally. No CI
-workflow exists. Everything marked "planned" is a proposal of `INTENT.md`, not a working fact. The first run that
-adds a component replaces the matching planned row or `TODO(target)` with the verified fact and its source file.
+stream, and the frontend shows a live or finished match in a plain 2D view and has a strategy editor. Docker Compose runs
+all of it locally. No CI workflow exists. Everything marked "planned" is a proposal of `INTENT.md`, not a working fact. The
+first run that adds a component replaces the matching planned row or `TODO(target)` with the verified fact and its source file.
 
 ## Repository and architecture
 
@@ -21,7 +21,7 @@ adds a component replaces the matching planned row or `TODO(target)` with the ve
 | API            | `api/`        | `.api`       | Micronaut service: strategies, matches, tournaments, leaderboard, event log, WebSocket streaming      | runner adapter, house bots, house match command, strategy and match operations and live event stream built; tournaments and leaderboard planned |
 | Runner protocol | `runner-protocol/` | `.runnerprotocol` | strategy contract types and the messages between the API and the bot runner                  | built    |
 | Bot runner     | `bot-runner/` | `.botrunner` | separate process that executes strategies; no network, no secrets, no database, CPU and memory limits | process and container with limits built |
-| React app      | `frontend/`   | none         | editor, live arena, replay; one reducer turns events into scene state                                 | event reducer, event feed and plain 2D view built |
+| React app      | `frontend/`   | none         | editor, live arena, replay; one reducer turns events into scene state                                 | event reducer, event feed, plain 2D view and strategy editor built |
 | PostgreSQL     | `api/src/main/resources/db/migration/` | none | behind the API only                                                                      | schema of strategies, matches and events built; the local run brings the server |
 
 - Dependencies between modules: `api` depends on `engine` and `runner-protocol`, `bot-runner` on `runner-protocol`. No
@@ -47,7 +47,8 @@ adds a component replaces the matching planned row or `TODO(target)` with the ve
 | JS package manager | npm with `package-lock.json`                                                 | the npm of the Node.js in use |
 | Node.js            | runs the frontend tools; npm refuses to install with another                        | `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0`, `frontend/package.json` |
 | Frontend           | React, TypeScript, Vite                                                      | 19.3.1, 6.0.3 and 8.4.6, `frontend/package.json` |
-| Frontend, planned  | React Three Fiber, custom shaders, Monaco Editor                             | TODO(target)       |
+| Code editor        | Monaco Editor                                                                | 0.58.0, `frontend/package.json` |
+| Frontend, planned  | React Three Fiber, custom shaders                                            | TODO(target)       |
 | Frontend checks    | Prettier, ESLint with typescript-eslint                                      | 3.10.3, 10.17.0 and 8.78.0, `frontend/package.json` |
 | Frontend tests     | Vitest, jsdom, Testing Library for React                                     | 5.1.2, 31.3.0 and 16.3.3, `frontend/package.json` |
 | Error tracking     | Arguslog: `java-sdk-micronaut` in the API, `@arguslog/sdk-react` in the frontend | 3.0.0, `gradle/libs.versions.toml`; 2.0.2, `frontend/package.json` |
@@ -320,7 +321,8 @@ the bids of every round. Its sources in `frontend/src`:
 | `match/`   | event types and parser, the scene with its pure reducer `applyEvent`, standings and leaders; no React, no network |
 | `api/`     | the only calls of `fetch` and `WebSocket` |
 | `feed/`    | `MatchFeed` delivers every event once and in order to the reducer; `useMatch` gives its state to React |
-| `opening/` | decides which match the page shows |
+| `opening/` | the address, which match the page shows, and the defaults of a new match |
+| `editor/`  | the page that writes, validates and saves a strategy and starts a practice match |
 | `view/`    | components that draw the scene and the state of the feed, and nothing else |
 
 - Live and replay use the same path: a running match comes from the WebSocket, a finished one from
@@ -328,8 +330,8 @@ the bids of every round. Its sources in `frontend/src`:
 - After a lost connection or a gap the feed reads the status again and continues from the first missing sequence number. It
   waits 500 ms, doubled up to 5 seconds, and starts again at 500 ms after an accepted event. It drops repeated events.
 - A line that is no event of the match, or an event that does not fit the scene, ends the feed with a fixed text.
-- `?match={id}` in the address selects the match. Without it the page starts a match of the house bots and writes its ID into
-  the address.
+- `?match={id}` in the address selects the match. Without it, and without `?editor`, the page starts a match of the house
+  bots and writes its ID into the address.
 - `npm run dev --prefix frontend` serves the app and passes `/api` and `/ws` on to `http://localhost:8080`. The app uses
   relative addresses, so whatever serves the built app has to serve the API from the same origin.
 - The events of a match arrive as fast as the API plays it, within about two seconds for a default match.
@@ -343,10 +345,35 @@ the bids of every round. Its sources in `frontend/src`:
   - A winner is named only after the API confirmed the result.
   - One table holds all rounds, the newest first, without a round selector.
 
+## Strategy editor
+
+- `?editor` in the address opens the editor and starts no match; `?match=` wins when both are there. The editor is loaded on
+  demand, so the match page does not download Monaco.
+- `CodeEditor.tsx` is the only file that imports Monaco. It takes JavaScript and three editor features only, and Vite
+  bundles the workers without a setting. Type checking of JavaScript stays off: syntax errors and errors such as a second
+  `let` of one name are underlined, unknown names are not.
+- jsdom has no canvas and no `Worker`, so the tests replace the Monaco modules. Underlining is checked in a browser.
+- The draft (name, code, saved version) lives in `sessionStorage`; without storage the page works and keeps nothing.
+- A practice match starts only when the shown name and code are the saved ones. The player has seat 1, the chosen house bots
+  follow in the shown order. The match waits behind the matches that were started before it.
+- `npm audit --prefix frontend` reports two findings, checked on 2026-12-29: `dompurify` 3.4.17 (high, GHSA-qm7q-q8h9-jg8q
+  and GHSA-hrxw-jjj6-2g2j) and `monaco-editor` because it depends on it (moderate). Both need the option
+  `SAFE_FOR_TEMPLATES`, which Monaco does not set. There is no override, because Monaco ships its own copy of DOMPurify in its
+  sources and an override would only silence the report.
+- Provisional choices of issue #12, pending a decision of the user:
+  - An error is shown in the panel under the editor with its reason and round. The API gives no line, so only errors that
+    the editor finds itself are underlined.
+  - Monaco Editor as a dependency, with the two audit findings above.
+  - The draft is kept in `sessionStorage` and ends with the tab.
+  - Only a saved version plays, and saving is a step of its own. Code that does not validate can be saved.
+  - A practice match has no thinking fee, and the page says so.
+  - Bots keep the names of their seats in the live view; the editor page shows the seat of each chosen house bot.
+
 ## House bots and the house match
 
 - `HouseBot` in `.api.domain.strategy` names the four house bots; their sources are `strategies/house/*.js` in the
-  resources of the API. `strategies/sample.js` is the sample of INTENT §5; no code reads it before the editor exists.
+  resources of the API. `strategies/sample.js` is the sample of INTENT §5; the editor holds a copy of it, and
+  `sampleStrategy.test.ts` fails when the two differ.
 - `playHouseMatch` seats Greedy, Sniper, Miser and Chaos on seats 1 to 4, plays 500 rounds on 4 cores through
   `RunnerDecisionPort`, so with `StrategyLimits.DEFAULT`, and prints the event log to standard output. The match ID is
   derived from the seed. The task is not part of `check`.

@@ -36,6 +36,13 @@ test('shows the application name while the match is opened', async () => {
   expect(requests).toEqual([]);
 });
 
+test('links from the match page to the editor', async () => {
+  await show(new Promise<Opening>(() => undefined));
+
+  const link = screen.getByRole('link', { name: 'Write a strategy' });
+  expect(link.getAttribute('href')).toBe('?editor');
+});
+
 test('follows the opened match', async () => {
   await show(Promise.resolve({ kind: 'opened', matchId: 'abc' }));
 
