@@ -33,7 +33,7 @@ One row per completed run. Numbers come from the run log, never from estimates.
 | 2026-12-29 | .claude/goal-runs/20261229T140039Z-arguslog-18.md | LOW | ma.loop@2026-12-28.2 | 0 | 0 | 0 | 0 | 1 | unavailable | 2 min to the final report | 0 / 0 / 0 / 0 | 0 |
 | 2026-12-29 | .claude/goal-runs/20261229T141003Z-arguslog-15.md | LOW | ma.loop@2026-12-28.2 | 0 | 0 | 0 | 0 | 0 | unavailable | 2 min to the commit | 0 / 0 / 0 / 0 | 0 |
 | 2026-12-29 | .claude/goal-runs/20261229T142046Z-editor-decide-types.md | MEDIUM | ma.loop@2026-12-28.2 | 3 | 0 | 0 | 0 | 1 | 366812 reported by the agents | 11 min to the commit | 0 / 0 / 0 / 0 | 1 |
-| 2026-12-29 | .claude/goal-runs/20261229T160829Z-lesson-decisions.md | LOW | ma.loop@2026-12-29.1 | 4 | 0 | 0 | 0 | 0 | unavailable | 12 min to the commit | 2 / 2 / 0 / 0 | 0 |
+| 2026-12-29 | .claude/goal-runs/20261229T160829Z-lesson-decisions.md | LOW | ma.loop@2026-12-29.1 | 4 | 0 | 0 | 0 | 0 | unavailable | 12 min to the commit | 2 / 2 / 0 / 0 | 1 |
 
 ## Lessons
 
