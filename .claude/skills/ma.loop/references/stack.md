@@ -2,7 +2,8 @@
 
 Verified from repository files on 2026-12-29. The repository holds `INTENT.md`, this delivery package, the auction
 engine, the bot runner with its protocol and a building skeleton of the rest: a Gradle build with four Java modules and
-one npm project; the API has a PostgreSQL schema and the operations of strategies and practice matches. No CI workflow or
+one npm project; the API has a PostgreSQL schema, the operations of strategies and practice matches and the live event
+stream. No CI workflow or
 container file exists. Everything marked "planned" is a proposal of `INTENT.md`, not a working fact. The first run that
 adds a component replaces the matching planned row or `TODO(target)` with the verified fact and its source file.
 
@@ -17,7 +18,7 @@ adds a component replaces the matching planned row or `TODO(target)` with the ve
 | Component      | Directory     | Package      | Role                                                                                                  | Status   |
 | -------------- | ------------- | ------------ | ----------------------------------------------------------------------------------------------------- | -------- |
 | Auction engine | `engine/`     | `.engine`    | pure Java module without Micronaut: rounds, clearing price, fees, seeded ties, event log, standings   | built    |
-| API            | `api/`        | `.api`       | Micronaut service: strategies, matches, tournaments, leaderboard, event log, WebSocket streaming      | runner adapter, house bots, house match command, strategy and match operations built; tournaments, leaderboard and streaming planned |
+| API            | `api/`        | `.api`       | Micronaut service: strategies, matches, tournaments, leaderboard, event log, WebSocket streaming      | runner adapter, house bots, house match command, strategy and match operations and live event stream built; tournaments and leaderboard planned |
 | Runner protocol | `runner-protocol/` | `.runnerprotocol` | strategy contract types and the messages between the API and the bot runner                  | built    |
 | Bot runner     | `bot-runner/` | `.botrunner` | separate process that executes strategies; no network, no secrets, no database, CPU and memory limits | process built, container limits planned |
 | React app      | `frontend/`   | none         | editor, live arena, replay; one reducer turns events into scene state                                 | skeleton |
@@ -38,7 +39,7 @@ adds a component replaces the matching planned row or `TODO(target)` with the ve
 | Backend            | Micronaut with Netty, Micronaut Serialization, Logback                       | platform 5.2.11, Gradle plugin 5.1.0, `gradle/libs.versions.toml` |
 | Database access    | Micronaut Data JDBC, Hikari, Flyway, PostgreSQL driver                       | 5.2.5, 7.2.1, 8.1.1 (Flyway 12.11.0) and 42.7.13, all from the platform |
 | Metrics            | Micrometer, Micronaut management                                             | 6.1.2 and 5.2.30, from the platform |
-| Backend, planned   | WebSocket                                                                    | TODO(target)       |
+| WebSocket          | `micronaut-websocket`                                                        | 5.2.30, from the platform |
 | Java format        | Spotless with google-java-format; ktlint for the Gradle scripts              | 8.12.0, 2.0.0 and 1.8.0, `gradle/libs.versions.toml` |
 | Java tests         | JUnit, Micronaut Test                                                        | 6.1.3 in `gradle/libs.versions.toml`; Micronaut Test from the platform |
 | Database tests     | Testcontainers with `postgres:17.12-alpine3.25`                              | 2.0.5, from the platform; the image in `TestDatabase` |
@@ -68,15 +69,17 @@ These commands are verified. Run them from the repository root.
 | Lint                    | `./gradlew testClasses` (javac, warnings fail)  | `npm run lint --prefix frontend`           |
 | Typecheck               | `./gradlew testClasses`                         | `npm run typecheck --prefix frontend`      |
 | Unit tests              | `./gradlew test`                                | `npm run test --prefix frontend`           |
-| Performance check       | `./gradlew :engine:performanceTest`             | none                                       |
+| Performance check, match | `./gradlew :engine:performanceTest`            | none                                       |
+| Performance check, live events | `./gradlew :api:performanceTest`, needs Docker | none                                 |
 | Run the API             | `./gradlew :api:run`, with the three `DATABASE_*` variables set | none                        |
 | House match             | `./gradlew -q :api:playHouseMatch --args="<seed> <credits>/<instructions>"` | none           |
 
 `./gradlew build` needs a running Docker since issue #7: the API tests start one PostgreSQL container per test JVM. Without
 Docker they fail; they are not skipped.
 
-`./gradlew build` includes the format check, lint, engine purity and tests, but not the performance check, which prints the
-time of a default match and fails above 2 seconds. `npm run verify` runs the format check, lint,
+`./gradlew build` includes the format check, lint, engine purity and tests, but not the two performance checks. The one of
+the engine prints the time of a default match and fails above 2 seconds; the one of the API prints the latency of live
+events and fails when its 95th percentile reaches 200 ms. `npm run verify` runs the format check, lint,
 typecheck, tests and the production build.
 
 | Purpose                 | Command                                                                       |
@@ -131,8 +134,8 @@ From INTENT §9 unless noted:
 
 ## Contracts
 
-- Planned REST and WebSocket operations: the table of INTENT §8. The strategy and match operations exist, see "Strategies and
-  database" and "Matches".
+- Planned REST operations: the table of INTENT §8. The strategy and match operations and the live event stream exist, see
+  "Strategies and database", "Matches" and "Live event stream".
 - Strategy contract: INTENT §5, as Java types in `.runnerprotocol.strategy`.
 - Runner protocol, version 2, written by `RequestCodec` and `ResponseCodec` in `.runnerprotocol.message`: one connection to
   a Unix domain socket carries one request and one response. Numbers are big-endian; a text is its length in UTF-16 units
@@ -256,6 +259,46 @@ From INTENT §9 unless noted:
   - Every match without a result is `VOID`, whatever the cause, and one API process per database is assumed.
   - The tie of the GraalJS version and the limits to the engine version is a test.
   - The standings are stored with the match and name the strategy version, not the strategy.
+
+## Live event stream
+
+`WS /ws/matches/{id}?from={sequence}` sends the events of a match from that sequence number on; `from` is 1 when absent. Each
+event is one text message, the line of the REST answer without its LF. The server sends nothing else and ignores what the
+client says. A running match gives the events already played, then each new one as it is played; a finished match gives its
+stored log.
+
+| Close code | Reason | Meaning |
+| ---------- | ------ | ------- |
+| 1000 | `COMPLETE` | the last event was sent and the result is stored; also when `from` lies beyond the end |
+| 4400 | `INVALID_REQUEST` | the match ID is not a UUID, or `from` is not a whole number from 1 on |
+| 4404 | `NOT_FOUND` | no such match |
+| 4409 | `EVENTS_UNAVAILABLE` | the match is or became void, or its result is not confirmed |
+| 1013 | `STORE_UNAVAILABLE` | the database cannot be reached |
+| 1011 | `INTERNAL_ERROR`; `Internal Error` when the framework closes first | any other failure; the cause goes to the log only |
+| 1001 | set by the framework | for 5 minutes the server received nothing from the client or had nothing to send to it; traffic in one direction alone does not prevent it |
+| 1009, 1002 | set by Netty | the client sent a message above 65,536 bytes or broke the protocol |
+
+- Clients decide by the code, not by the reason. Only 1000 confirms the result: the events are sent before the log is stored,
+  so a match can become void even after its `MATCH_ENDED` was sent.
+- After 1001 or 1006, a lost connection, the client connects again with `from` set to the first sequence number it is missing.
+  A stopping server drops its connections without a close frame, which a browser reports as 1006.
+- A refused request is answered after the upgrade, because a browser cannot read the HTTP status of a refused handshake.
+- The log of a running match is held in the memory of the API until the match ends and its last viewer leaves. Each viewer has
+  one virtual thread and one message in flight, so a slow one delays neither the match nor other viewers.
+- Measured on 2026-12-29 by `:api:performanceTest` on an Apple M5 Max with 64 GB and macOS 26.7.4: one default match between
+  the house bots and one viewer, 8,426 events, median 0.851 ms, 95th percentile 3.380 ms, maximum 9.983 ms. The time runs from
+  the last decision of a round to the arrival of each of its events. Client and server shared one JVM and the loopback
+  interface; it is not a measurement between two machines.
+- Provisional choices of issue #9, pending a decision of the user:
+  - The address with `from`, and one message per event with the bytes of the log line.
+  - The close codes above, sent after the upgrade.
+  - Events are sent before the log is stored, and only 1000 confirms the result.
+  - "From the log" means the memory of the API for a running match, which assumes one API process.
+  - A `from` ahead of a running match waits for that event, and gets 1000 when the match ends before it.
+  - `GET /api/matches/{id}/events` stays 409 for a running match.
+  - The Origin header is not checked: a web page that knows the ID of a match can read its stream from a local API.
+  - The 5 minutes of the framework are kept, without a heartbeat.
+  - The text of Netty for 1009 and 1002 reaches the client.
 
 ## House bots and the house match
 

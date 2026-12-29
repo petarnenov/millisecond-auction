@@ -30,6 +30,7 @@ flyway-postgresql = { module = "org.flywaydb:flyway-database-postgresql" }
 postgresql = { module = "org.postgresql:postgresql" }
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }
 micronaut-serde-jackson = { module = "io.micronaut.serde:micronaut-serde-jackson" }
+micronaut-websocket = { module = "io.micronaut:micronaut-websocket" }
 
 [plugins]
 micronaut-application = { id = "io.micronaut.minimal.application", version.ref = "micronaut-plugin" }

@@ -14,6 +14,10 @@ final class FakeMatchStore implements MatchStore {
 
   final List<String> calls = new ArrayList<>();
   MatchStatus status;
+  UUID matchId;
+  EventLog appended;
+  MatchReport report;
+  List<String> storedLines = List.of();
   RuntimeException finishFailure;
   RuntimeException voidFailure;
   boolean voidedByInterruptedThread;
@@ -21,6 +25,7 @@ final class FakeMatchStore implements MatchStore {
   @Override
   public void insert(ScheduledMatch match) {
     calls.add("insert");
+    matchId = match.id().value();
     status = MatchStatus.RUNNING;
   }
 
@@ -59,6 +64,7 @@ final class FakeMatchStore implements MatchStore {
   @Override
   public void appendEvents(EventLog log) {
     calls.add("events");
+    appended = log;
   }
 
   @Override
@@ -68,11 +74,11 @@ final class FakeMatchStore implements MatchStore {
 
   @Override
   public Optional<MatchReport> find(UUID matchId) {
-    return Optional.empty();
+    return Optional.ofNullable(report);
   }
 
   @Override
   public List<String> eventLines(UUID matchId, long fromSequence) {
-    return List.of();
+    return storedLines.stream().skip(fromSequence - 1).toList();
   }
 }

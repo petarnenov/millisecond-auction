@@ -23,7 +23,7 @@ final class JsonLine {
   }
 
   String end() {
-    return "{" + fields + "}\n";
+    return "{" + fields + "}";
   }
 
   private JsonLine field(String key, String json) {

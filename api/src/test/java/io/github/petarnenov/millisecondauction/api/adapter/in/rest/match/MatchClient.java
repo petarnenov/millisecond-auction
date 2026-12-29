@@ -16,13 +16,13 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /** The match requests of a client of the running API. */
-final class MatchClient {
+public final class MatchClient {
 
   static final List<String> HOUSE_BOTS = List.of("Greedy", "Sniper", "Miser", "Chaos");
 
   /** The price of thinking: so many credits for every so many instructions. */
-  record Fee(long credits, long instructions) {
-    static final Fee NONE = new Fee(0, 1);
+  public record Fee(long credits, long instructions) {
+    public static final Fee NONE = new Fee(0, 1);
   }
 
   /** The status and the fixed body of a refused request. */
@@ -32,11 +32,11 @@ final class MatchClient {
 
   private final TestApi api;
 
-  MatchClient(TestApi api) {
+  public MatchClient(TestApi api) {
     this.api = api;
   }
 
-  String versionOf(String name) {
+  public String versionOf(String name) {
     return api.objects(api.get("/api/strategies")).stream()
         .filter(strategy -> strategy.get("name").equals(name))
         .map(strategy -> (String) strategy.get("versionId"))
@@ -44,7 +44,7 @@ final class MatchClient {
         .orElseThrow();
   }
 
-  List<String> houseVersions() {
+  public List<String> houseVersions() {
     return HOUSE_BOTS.stream().map(this::versionOf).toList();
   }
 
@@ -94,7 +94,7 @@ final class MatchClient {
     return json == null ? "" : json;
   }
 
-  String start(List<String> versions, long seed, Fee fee) {
+  public String start(List<String> versions, long seed, Fee fee) {
     var feeJson = fee(Long.toString(fee.credits()), Long.toString(fee.instructions()));
     var response = api.post("/api/matches", body(array(versions), Long.toString(seed), feeJson));
     assertEquals(201, response.statusCode(), response.body());
@@ -105,12 +105,12 @@ final class MatchClient {
     return api.get("/api/matches/" + matchId);
   }
 
-  String status(String matchId) {
+  public String status(String matchId) {
     return (String) api.object(match(matchId)).get("status");
   }
 
   /** Waits until the match is over, and returns its report. */
-  Map<String, Object> awaitEnd(String matchId) {
+  public Map<String, Object> awaitEnd(String matchId) {
     var deadline = Instant.now().plus(END_DEADLINE);
     while (status(matchId).equals("RUNNING")) {
       assertTrue(Instant.now().isBefore(deadline), "the match did not end in time");
@@ -133,7 +133,7 @@ final class MatchClient {
   }
 
   /** The lines of a successful answer, without their line ends. */
-  List<String> lines(String matchId, String query) {
+  public List<String> lines(String matchId, String query) {
     var response = events(matchId, query);
     assertEquals(200, response.statusCode(), response.body());
     return response.body().lines().toList();

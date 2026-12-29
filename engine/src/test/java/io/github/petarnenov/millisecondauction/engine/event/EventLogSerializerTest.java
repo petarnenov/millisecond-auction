@@ -1,6 +1,7 @@
 package io.github.petarnenov.millisecondauction.engine.event;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import io.github.petarnenov.millisecondauction.engine.auction.SealedBid;
@@ -106,6 +107,19 @@ class EventLogSerializerTest {
         """
             .formatted(fields);
     assertBytes(expected, log);
+  }
+
+  @ParameterizedTest
+  @MethodSource("payloadsAndTheirFields")
+  void theLineOfAnEventIsItsLogLineWithoutTheLineFeed(EventPayload payload, String fields) {
+    var line = new EventLogSerializer().line(new MatchEvent(MATCH, 1, 6, payload));
+
+    var expected =
+        """
+        {"match":"00000000-0000-0000-0000-000000000001","sequence":1,"round":6,%s}\
+        """
+            .formatted(fields);
+    assertEquals(expected, line);
   }
 
   @Test
