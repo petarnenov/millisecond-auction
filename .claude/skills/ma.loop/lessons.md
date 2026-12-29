@@ -31,6 +31,7 @@ One row per completed run. Numbers come from the run log, never from estimates.
 | 2026-12-29 | .claude/goal-runs/20261229T093855Z-15-tournament.md | HIGH | ma.loop@2026-12-28.2 | 5 | 0 | 0 | 0 | 0 | 568539 reported by the agents | 47 min to the final gates | 0 / 0 / 0 / 0 | 2 |
 | 2026-12-29 | .claude/goal-runs/20261229T105046Z-16-tournament-ui.md | MEDIUM | ma.loop@2026-12-28.2 | 4 | 0 | 0 | 0 | 0 | 449734 reported by the agents | 37 min to the final gates | 0 / 0 / 0 / 0 | 1 |
 | 2026-12-29 | .claude/goal-runs/20261229T140039Z-arguslog-18.md | LOW | ma.loop@2026-12-28.2 | 0 | 0 | 0 | 0 | 1 | unavailable | 2 min to the final report | 0 / 0 / 0 / 0 | 0 |
+| 2026-12-29 | .claude/goal-runs/20261229T141003Z-arguslog-15.md | LOW | ma.loop@2026-12-28.2 | 0 | 0 | 0 | 0 | 0 | unavailable | 2 min to the commit | 0 / 0 / 0 / 0 | 0 |
 
 ## Lessons
 
