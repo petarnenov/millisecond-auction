@@ -4,14 +4,18 @@ import { PracticeForm } from './PracticeForm';
 import { SaveForm } from './SaveForm';
 import { SAMPLE_STRATEGY } from './sampleStrategy';
 import { readDraft, writeDraft, type Draft } from './strategyDraft';
+import { TournamentForm } from './TournamentForm';
+import { useHouseBots } from './useHouseBots';
 import { ValidationPanel } from './ValidationPanel';
 import './editor.css';
 
 interface StrategyEditorProps {
   readonly onStarted: (matchId: string) => void;
+  readonly onEntered: (tournamentId: string) => void;
 }
 
-export function StrategyEditor({ onStarted }: StrategyEditorProps) {
+export function StrategyEditor({ onStarted, onEntered }: StrategyEditorProps) {
+  const houseBots = useHouseBots();
   const [draft, setDraft] = useState<Draft>(
     () => readDraft() ?? { name: '', code: SAMPLE_STRATEGY },
   );
@@ -23,6 +27,14 @@ export function StrategyEditor({ onStarted }: StrategyEditorProps) {
   const { name, code, saved } = draft;
   const playableVersionId =
     saved?.name === name && saved.code === code ? saved.versionId : undefined;
+  const startProps = {
+    houseBots,
+    playableVersionId,
+    savedVersionId: saved?.versionId,
+    onVersionGone: (versionId: string) => {
+      setDraft((before) => withoutVersion(before, versionId));
+    },
+  };
 
   return (
     <>
@@ -44,14 +56,8 @@ export function StrategyEditor({ onStarted }: StrategyEditorProps) {
           setDraft((before) => ({ ...before, saved: version }));
         }}
       />
-      <PracticeForm
-        playableVersionId={playableVersionId}
-        savedVersionId={saved?.versionId}
-        onVersionGone={(versionId) => {
-          setDraft((before) => withoutVersion(before, versionId));
-        }}
-        onStarted={onStarted}
-      />
+      <PracticeForm {...startProps} onStarted={onStarted} />
+      <TournamentForm {...startProps} onStarted={onEntered} />
     </>
   );
 }

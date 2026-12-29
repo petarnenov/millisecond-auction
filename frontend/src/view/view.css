@@ -36,8 +36,44 @@ a {
   color: #338ced;
 }
 
-.page-link {
+.page-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+a:focus-visible,
+summary:focus-visible {
+  outline: 2px solid #338ced;
+  outline-offset: 2px;
+}
+
+h2 {
   margin: 0;
+  font-size: 1.25rem;
+}
+
+.page-status p {
+  margin: 0.25rem 0;
+}
+
+.rating-line {
+  display: block;
+}
+
+.rating-line polyline {
+  fill: none;
+  stroke: #efefef;
+  stroke-width: 1.5px;
+}
+
+.rating-line circle {
+  fill: #efefef;
+}
+
+.ratings {
+  margin: 0.25rem 0;
+  padding-left: 1.25rem;
 }
 
 .headline {

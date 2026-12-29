@@ -3,8 +3,9 @@
 Verified from repository files on 2026-12-29. The repository holds `INTENT.md`, this delivery package, the auction
 engine, the bot runner with its protocol and a building skeleton of the rest: a Gradle build with four Java modules and
 one npm project; the API has a PostgreSQL schema, the operations of strategies, practice matches, tournaments and the
-leaderboard and the live event stream, and the frontend shows a live or finished match in a 3D arena, on a timeline and in plain tables and has a strategy
-editor. Docker Compose runs all of it locally. No CI workflow exists. Everything marked "planned" is a proposal of
+leaderboard and the live event stream, and the frontend shows a live or finished match in a 3D arena, on a timeline and in
+plain tables, has a strategy editor, submits a saved strategy to a tournament and shows tournaments and the leaderboard.
+Docker Compose runs all of it locally. No CI workflow exists. Everything marked "planned" is a proposal of
 `INTENT.md`, not a working fact. The first run that adds a component replaces the matching planned row or `TODO(target)`
 with the verified fact and its source file.
 
@@ -22,7 +23,7 @@ with the verified fact and its source file.
 | API            | `api/`        | `.api`       | Micronaut service: strategies, matches, tournaments, leaderboard, event log, WebSocket streaming      | runner adapter, house bots, house match command, strategy, match, tournament and leaderboard operations and live event stream built |
 | Runner protocol | `runner-protocol/` | `.runnerprotocol` | strategy contract types and the messages between the API and the bot runner                  | built    |
 | Bot runner     | `bot-runner/` | `.botrunner` | separate process that executes strategies; no network, no secrets, no database, CPU and memory limits | process and container with limits built |
-| React app      | `frontend/`   | none         | editor, live arena, replay; one reducer turns events into scene state                                 | event reducer, event feed, plain 2D view, 3D arena, replay and strategy editor built |
+| React app      | `frontend/`   | none         | editor, live arena, replay; one reducer turns events into scene state                                 | event reducer, event feed, plain 2D view, 3D arena, replay, strategy editor, tournament page and leaderboard page built |
 | PostgreSQL     | `api/src/main/resources/db/migration/` | none | behind the API only                                                                      | schema of strategies, matches, events and tournaments built; the local run brings the server |
 
 - Dependencies between modules: `api` depends on `engine` and `runner-protocol`, `bot-runner` on `runner-protocol`. No
@@ -357,7 +358,10 @@ winning, standings, credits and clearing price per round, jobs, and the bids of 
 | `api/`     | the only calls of `fetch` and `WebSocket` |
 | `feed/`    | `MatchFeed` delivers every event once and in order to the reducer; `useMatch` gives its state to React |
 | `opening/` | the address, which match the page shows, and the defaults of a new match |
-| `editor/`  | the page that writes, validates and saves a strategy and starts a practice match |
+| `editor/`  | the page that writes, validates and saves a strategy and starts a practice match or a tournament |
+| `tournament/` | the page of one tournament: schedule, results, names of the versions |
+| `leaderboard/` | the page of the ratings and their history |
+| `polling/` | asks the API again after each answer until the answer is final |
 | `replay/`  | the playhead as pure functions, and the clock that moves it once per animation frame |
 | `view/`    | components that draw the scene, the timeline and the state of the feed, and nothing else |
 | `arena/`   | the 3D arena; `arena/model/` turns reduced rounds and a playhead time into effects, without React and three.js |
@@ -368,8 +372,8 @@ winning, standings, credits and clearing price per round, jobs, and the bids of 
 - After a lost connection or a gap the feed reads the status again and continues from the first missing sequence number. It
   waits 500 ms, doubled up to 5 seconds, and starts again at 500 ms after an accepted event. It drops repeated events.
 - A line that is no event of the match, or an event that does not fit the scene, ends the feed with a fixed text.
-- `?match={id}` in the address selects the match. Without it, and without `?editor`, the page starts a match of the house
-  bots and writes its ID into the address.
+- The address selects the page: `?match={id}`, `?tournament={id}`, `?leaderboard` or `?editor`, the first of this order when
+  several are there. Without any of them the page starts a match of the house bots and writes its ID into the address.
 - `npm run dev --prefix frontend` serves the app and passes `/api` and `/ws` on to `http://localhost:8080`. The app uses
   relative addresses, so whatever serves the built app has to serve the API from the same origin.
 - The events of a match arrive as fast as the API plays it, within about two seconds for a default match.
@@ -457,8 +461,8 @@ winning, standings, credits and clearing price per round, jobs, and the bids of 
 
 ## Strategy editor
 
-- `?editor` in the address opens the editor and starts no match; `?match=` wins when both are there. The editor is loaded on
-  demand, so the match page does not download Monaco.
+- `?editor` in the address opens the editor and starts no match. The editor is loaded on demand, so the
+  match page does not download Monaco.
 - `CodeEditor.tsx` is the only file that imports Monaco. It takes JavaScript and three editor features only, and Vite
   bundles the workers without a setting. Type checking of JavaScript stays off: syntax errors and errors such as a second
   `let` of one name are underlined, unknown names are not.
@@ -466,6 +470,8 @@ winning, standings, credits and clearing price per round, jobs, and the bids of 
 - The draft (name, code, saved version) lives in `sessionStorage`; without storage the page works and keeps nothing.
 - A practice match starts only when the shown name and code are the saved ones. The player has seat 1, the chosen house bots
   follow in the shown order. The match waits behind the matches that were started before it.
+- A tournament starts under the same condition, from the same form component `StartForm.tsx`: the saved version against the
+  chosen house bots, at least one.
 - `npm audit --prefix frontend` reports two findings, checked on 2026-12-29: `dompurify` 3.4.17 (high, GHSA-qm7q-q8h9-jg8q
   and GHSA-hrxw-jjj6-2g2j) and `monaco-editor` because it depends on it (moderate). Both need the option
   `SAFE_FOR_TEMPLATES`, which Monaco does not set. There is no override, because Monaco ships its own copy of DOMPurify in its
@@ -478,6 +484,34 @@ winning, standings, credits and clearing price per round, jobs, and the bids of 
   - Only a saved version plays, and saving is a step of its own. Code that does not validate can be saved.
   - A practice match has no thinking fee, and the page says so.
   - Bots keep the names of their seats in the live view; the editor page shows the seat of each chosen house bot.
+
+## Tournament page and leaderboard page
+
+- `?tournament={id}` asks for the tournament again 1 second after each answer while it is `RUNNING`; `?leaderboard` asks 2
+  seconds after each answer as long as it is open. After a failed request the page keeps the last answer, says so in a fixed
+  text and asks again. An unknown tournament is final.
+- The answer of `GET /api/tournaments/{id}` holds version IDs only. The names come from `GET /api/strategies`, which lists the
+  latest version of each strategy, and `GET /api/leaderboard`, read when the page opens and again when the tournament ends.
+- The core takes the colour of the winners from `MATCH_ENDED`, by `crownedWeights` in `arena/model/tint.ts`, once the playhead
+  has passed the last round.
+- Checked on 2026-12-29 in Chrome against the local run: the path of INTENT §3 by clicking, all 10 replays of a tournament with
+  the same winner as in the schedule, an open leaderboard page that changed when the tournament ended, a stop of the API during
+  a tournament, and a width of 390 pixels.
+- Provisional choices of issue #16, pending a decision of the user:
+  - D1: pages are chosen by the address, without a router; every page links to the editor and the leaderboard.
+  - D2: a version is submitted on the editor page: the saved version against 1 to 4 house bots. Strategies of others and older
+    versions cannot be chosen.
+  - D3: a tournament started from the page has no thinking fee, and the page says so.
+  - D4: the schedule shows "Waiting or playing" with "Watch live" while a match is `RUNNING`, because the API does not tell a
+    waiting match from a played one, and the result with "Open replay" afterwards. No winner or two winners is a draw.
+  - D5: a void match has no stored events, so it shows "No result" and has no link.
+  - D6: a version that is neither the latest nor rated shows as "Earlier version"; while the names are not loaded the bots are
+    "Bot 1" and "Bot 2".
+  - D7: both pages poll at the intervals above; there is no push.
+  - D8: the leaderboard shows rank, strategy with version, origin, rating, a line of its history and a list with each change and a
+    link to the tournament.
+  - D9: the core turns to the winner's colour within a second, in hue only at constant brightness, also with reduced motion. A
+    shared win mixes the colours, a match without a winner changes nothing. "The whole arena ignites" of INTENT §6 is not built.
 
 ## House bots and the house match
 

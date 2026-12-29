@@ -49,7 +49,7 @@ const NOT_SAVED = 'Save the strategy with this name and code to start a match.';
 const GONE = 'A chosen strategy no longer exists. Save the strategy again.';
 const RAW = 'org.postgresql.util.PSQLException: refused at db-internal:5432';
 
-type Operation = 'bots' | 'validate' | 'save' | 'start';
+type Operation = 'bots' | 'validate' | 'save' | 'start' | 'enter';
 type Answer = () => Response | Promise<Response>;
 
 const json = (body: unknown, status = 200) =>
@@ -60,14 +60,17 @@ const working = (): Record<Operation, Answer> => ({
   validate: () => json({ valid: true, rounds: 50 }),
   save: () => json({ versionId: 'mine', versionNumber: 2 }, 201),
   start: () => json({ matchId: 'm' }, 201),
+  enter: () => json({ tournamentId: 't1' }, 201),
 });
 
 const server = working();
 const requests: { operation: Operation; body: string }[] = [];
 const onStarted = vi.fn();
+const onEntered = vi.fn();
 
 function operationOf(url: string, method: string): Operation {
   if (url === '/api/matches') return 'start';
+  if (url === '/api/tournaments') return 'enter';
   if (url === '/api/strategies/validate') return 'validate';
   return method === 'POST' ? 'save' : 'bots';
 }
@@ -90,6 +93,7 @@ afterEach(() => {
   window.sessionStorage.clear();
   requests.length = 0;
   onStarted.mockReset();
+  onEntered.mockReset();
 });
 
 function deferred() {
@@ -100,13 +104,20 @@ function deferred() {
   return { promise, resolve };
 }
 
+const practice = () =>
+  within(screen.getByRole('form', { name: 'Practice match' }));
+const tournament = () =>
+  within(screen.getByRole('form', { name: 'Tournament' }));
+const botsShown = () =>
+  waitFor(() => practice().getByRole('checkbox', { name: /Alpha/ }));
+
 async function show() {
   const view = render(
     <StrictMode>
-      <StrategyEditor onStarted={onStarted} />
+      <StrategyEditor onStarted={onStarted} onEntered={onEntered} />
     </StrictMode>,
   );
-  await screen.findByRole('checkbox', { name: /Alpha/ });
+  await botsShown();
   return view;
 }
 
@@ -282,7 +293,7 @@ test('clears the saved version and loads the bots again when a strategy is gone'
   fireEvent.click(startButton());
 
   await screen.findByText(GONE);
-  await screen.findByRole('checkbox', { name: /Alpha/ });
+  await botsShown();
   expect(sent('bots')).toHaveLength(loads + 1);
   expect(startButton().disabled).toBe(true);
   expect(screen.getByText(NOT_SAVED)).toBeDefined();
@@ -326,7 +337,7 @@ test('replaces the saved text by the missing strategy text until the next save',
 
   fireEvent.click(startButton());
   await screen.findByText(GONE);
-  await screen.findByRole('checkbox', { name: /Alpha/ });
+  await botsShown();
   expect(saving()).toBe('');
 
   savesAs('next', 3);
@@ -434,6 +445,9 @@ const trigger: Record<Operation, () => void> = {
   start: () => {
     fireEvent.click(startButton());
   },
+  enter: () => {
+    fireEvent.click(button('Submit to a tournament'));
+  },
 };
 
 const FAILURES: [string, Answer][] = [
@@ -449,23 +463,23 @@ test.each<[Operation, string]>([
     'It is not known whether the strategy was saved. Save again; that can add one more version.',
   ],
   ['start', 'It is not known whether the match was started. Try again.'],
+  ['enter', 'It is not known whether the tournament was started. Try again.'],
 ])(
   'shows a fixed text and no raw one when %s fails',
   async (operation, text) => {
     for (const [, failure] of FAILURES) {
       server[operation] = failure;
-      render(<StrategyEditor onStarted={onStarted} />);
-      if (operation !== 'bots') {
-        await screen.findByRole('checkbox', { name: /Alpha/ });
-      }
-      if (operation === 'start') {
+      render(<StrategyEditor onStarted={onStarted} onEntered={onEntered} />);
+      if (operation !== 'bots') await botsShown();
+      if (operation === 'start' || operation === 'enter') {
         Object.assign(server, { save: working().save });
         await save();
       }
 
       trigger[operation]();
 
-      await screen.findByText(text);
+      // Both forms tell that the house bots are missing.
+      await screen.findAllByText(text);
       expect(document.body.innerHTML).not.toContain('PSQLException');
       expect(document.body.innerHTML).not.toContain('db-internal');
       cleanup();
@@ -473,3 +487,49 @@ test.each<[Operation, string]>([
     }
   },
 );
+
+test('loads the house bots once for both forms', async () => {
+  await show();
+
+  expect(tournament().getByRole('checkbox', { name: 'Alpha' })).toBeDefined();
+  expect(sent('bots')).toHaveLength(1);
+});
+
+test('submits exactly the saved version to a tournament and tells its ID', async () => {
+  await show();
+  await save();
+
+  fireEvent.click(button('Submit to a tournament'));
+
+  await waitFor(() => {
+    expect(onEntered).toHaveBeenCalledWith('t1');
+  });
+  expect(sent('enter')[0]?.body).toContain('["mine","a"]');
+  expect(onStarted).not.toHaveBeenCalled();
+});
+
+test('keeps the submission disabled while the code differs from the saved one', async () => {
+  await show();
+  await save();
+
+  writeCode('other');
+
+  expect(button('Submit to a tournament').disabled).toBe(true);
+});
+
+test('clears the saved version when the tournament misses a strategy', async () => {
+  server.enter = () => json({}, 404);
+  await show();
+  await save();
+
+  fireEvent.click(button('Submit to a tournament'));
+
+  await screen.findByText(
+    'An entered strategy no longer exists. Save the strategy again.',
+  );
+  await botsShown();
+  expect(startButton().disabled).toBe(true);
+  expect(window.sessionStorage.getItem('strategyDraft')).not.toContain(
+    'versionId',
+  );
+});

@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 async function show(opening: Promise<Opening>) {
-  const view = render(<App opening={opening} />);
+  const view = render(<App kind="match" opening={opening} />);
   await act(() => Promise.resolve());
   return view;
 }
@@ -58,6 +58,24 @@ test('shows a fixed text when no match could be opened', async () => {
       'A match could not be opened. Reload the page to try again.',
     ),
   ).toBeDefined();
+});
+
+test('shows the tournament page without opening a match', () => {
+  render(<App kind="tournament" tournamentId="t1" />);
+
+  expect(screen.getByRole('heading', { name: 'Tournament' })).toBeDefined();
+  expect(screen.getByRole('link', { name: 'Leaderboard' })).toBeDefined();
+  expect(requests).toContain('/api/tournaments/t1');
+  expect(requests).not.toContain('/api/matches');
+});
+
+test('shows the leaderboard page without a link to itself', () => {
+  render(<App kind="leaderboard" />);
+
+  expect(screen.getByRole('heading', { name: 'Leaderboard' })).toBeDefined();
+  expect(screen.queryByRole('link', { name: 'Leaderboard' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'Write a strategy' })).toBeDefined();
+  expect(requests).toEqual(['/api/leaderboard']);
 });
 
 test('ignores an opening that settles after unmount', async () => {

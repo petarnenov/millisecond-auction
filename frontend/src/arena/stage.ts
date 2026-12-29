@@ -7,6 +7,8 @@ export interface Show {
   readonly match: ArenaMatch;
   readonly bankruptcies: readonly Bankruptcy[];
   readonly botCount: number;
+  /** The seats that won, nothing while the match has not ended. */
+  readonly winners: readonly number[] | null;
   /** By seat, the first seat first. */
   readonly colours: readonly Rgb[];
   readonly motion: Motion;

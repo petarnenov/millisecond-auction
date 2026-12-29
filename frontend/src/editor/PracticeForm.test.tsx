@@ -8,6 +8,7 @@ import {
 import { act } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { PracticeForm } from './PracticeForm';
+import { useHouseBots } from './useHouseBots';
 
 const NOT_SAVED = 'Save the strategy with this name and code to start a match.';
 const NO_BOT = 'Choose at least one house bot.';
@@ -69,13 +70,24 @@ function deferred() {
   return { promise, resolve };
 }
 
+function Harness({
+  playableVersionId,
+}: {
+  readonly playableVersionId: string | undefined;
+}) {
+  return (
+    <PracticeForm
+      houseBots={useHouseBots()}
+      playableVersionId={playableVersionId}
+      savedVersionId={playableVersionId}
+      onVersionGone={onVersionGone}
+      onStarted={onStarted}
+    />
+  );
+}
+
 const form = (playableVersionId: string | undefined) => (
-  <PracticeForm
-    playableVersionId={playableVersionId}
-    savedVersionId={playableVersionId}
-    onVersionGone={onVersionGone}
-    onStarted={onStarted}
-  />
+  <Harness playableVersionId={playableVersionId} />
 );
 
 async function show(playableVersionId: string | undefined = 'mine') {

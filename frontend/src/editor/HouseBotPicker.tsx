@@ -1,12 +1,11 @@
 import type { HouseBot } from '../api/strategyApi';
 import type { HouseBots } from './useHouseBots';
 
-/** The seat of the first chosen house bot: the player has seat 1. */
-const FIRST_HOUSE_SEAT = 2;
-
 interface HouseBotPickerProps {
   readonly bots: HouseBots;
   readonly chosen: readonly HouseBot[];
+  /** Gets the position of a bot among the chosen ones, from 0. */
+  readonly seatLabel: ((position: number) => string) | undefined;
   readonly onToggle: (versionId: string) => void;
   readonly onReload: () => void;
 }
@@ -14,6 +13,7 @@ interface HouseBotPickerProps {
 export function HouseBotPicker({
   bots,
   chosen,
+  seatLabel,
   onToggle,
   onReload,
 }: HouseBotPickerProps) {
@@ -40,8 +40,9 @@ export function HouseBotPicker({
               }}
             />
             {bot.name}
-            {chosen.includes(bot) &&
-              ` (Bot ${String(chosen.indexOf(bot) + FIRST_HOUSE_SEAT)})`}
+            {seatLabel &&
+              chosen.includes(bot) &&
+              ` (${seatLabel(chosen.indexOf(bot))})`}
           </label>
         ))}
     </fieldset>

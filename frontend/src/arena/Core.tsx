@@ -2,7 +2,13 @@ import { useRef, useState, type RefObject } from 'react';
 import type { MeshBasicMaterial, ShaderMaterial } from 'three';
 import { coreFlash } from './model/effects';
 import { CORE_RADIUS } from './model/layout';
-import { coreColour, tintWeights, type Rgb } from './model/tint';
+import {
+  coreColour,
+  crownedWeights,
+  tintWeights,
+  type Rgb,
+} from './model/tint';
+import { ROUND_SECONDS } from '../replay/playhead';
 import { haloShader, setColourUniform } from './shaders';
 import type { Show, Stage } from './stage';
 import { useArenaFrame } from './useArenaFrame';
@@ -15,7 +21,10 @@ interface CoreProps {
   readonly stageRef: RefObject<Stage>;
 }
 
-/** The CPU: constant at rest, flashing with a shockwave, or tinted by the last winners. */
+/**
+ * The CPU: constant at rest, flashing with a shockwave, or tinted by the last winners. After an
+ * ended match it takes the colour of its winners.
+ */
 export function Core({ show, stageRef }: CoreProps) {
   const bodyRef = useRef<MeshBasicMaterial>(null);
   const haloRef = useRef<ShaderMaterial>(null);
@@ -46,11 +55,15 @@ export function Core({ show, stageRef }: CoreProps) {
 }
 
 function currentColour(
-  { match, botCount, colours, motion }: Show,
+  { match, botCount, winners, colours, motion }: Show,
   { time, effects }: Stage,
 ): [number, number, number] {
-  const reduced = motion === 'reduced';
-  const weights = reduced ? tintWeights(match.rounds, time, botCount) : [];
+  const recent =
+    motion === 'reduced'
+      ? tintWeights(match.rounds, time, botCount)
+      : new Array<number>(botCount).fill(0);
+  const sinceEnd = time - match.rounds.length * ROUND_SECONDS;
+  const weights = crownedWeights(recent, winners, sinceEnd);
   const [red, green, blue] = coreColour(weights, colours, REST_COLOUR);
   const gain = 1 + FLASH_GAIN * coreFlash(effects);
   return [red * gain, green * gain, blue * gain];
