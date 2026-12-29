@@ -32,6 +32,14 @@ figure,
   border-radius: 0.5rem;
 }
 
+a {
+  color: #338ced;
+}
+
+.page-link {
+  margin: 0;
+}
+
 .headline {
   padding: 0.75rem 1rem;
 }

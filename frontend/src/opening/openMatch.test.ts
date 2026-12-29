@@ -12,9 +12,9 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
 
 const STRATEGIES = [
-  { origin: 'USER', versionId: 'u' },
-  { origin: 'HOUSE', versionId: 'a' },
-  { origin: 'HOUSE', versionId: 'b' },
+  { origin: 'PLAYER', versionId: 'u', name: 'Mine' },
+  { origin: 'HOUSE', versionId: 'a', name: 'Alpha' },
+  { origin: 'HOUSE', versionId: 'b', name: 'Beta' },
 ];
 
 const api =

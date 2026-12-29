@@ -20,7 +20,7 @@ const api =
   ({ method, url }) => {
     if (method === 'POST') return start;
     if (url === '/api/strategies') {
-      return json([{ origin: 'HOUSE', versionId: 'a' }]);
+      return json([{ origin: 'HOUSE', versionId: 'a', name: 'Alpha' }]);
     }
     return json({ matchId: 'new-match', status: 'RUNNING' });
   };
@@ -57,6 +57,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.doUnmock('./App');
+  vi.doUnmock('./editor/CodeEditor');
+  vi.doUnmock('./editor/StrategyEditor');
   vi.restoreAllMocks();
   requests.length = 0;
   sockets.length = 0;
@@ -99,6 +101,70 @@ test('shows a fixed text and no raw one when the start fails', async () => {
   await startApplication(() => screen.getByText(FAILED));
 
   expect(document.body.innerHTML).not.toContain('DataAccessException');
+});
+
+test('shows the editor and posts no match at ?editor', async () => {
+  window.history.replaceState(null, '', '/?editor');
+  // Monaco cannot draw in jsdom.
+  vi.doMock('./editor/CodeEditor', () => ({ CodeEditor: () => null }));
+
+  await startApplication(() => screen.getByText('Opening the editor.'));
+  // React holds the lazy page back until an act() scope that loads it ends.
+  await act(() => import('./editor/StrategyEditor'));
+  await screen.findByRole('checkbox', { name: /Alpha/ });
+
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDefined();
+
+  expect(requests).toEqual([{ method: 'GET', url: '/api/strategies' }]);
+  expect(sockets).toEqual([]);
+  expect(window.location.search).toBe('?editor');
+});
+
+test('opens the requested match although the editor is asked for too', async () => {
+  window.history.replaceState(null, '', '/?editor&match=abc');
+
+  await startApplication();
+
+  expect(requests.filter((request) => request.method === 'POST')).toEqual([]);
+  expect(requests.map((request) => request.url)).toContain('/api/matches/abc');
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+});
+
+test('goes to the address of the match that the editor started', async () => {
+  const assign = vi.fn();
+  vi.stubGlobal('location', {
+    href: 'http://localhost/?editor',
+    assign,
+  });
+  vi.doMock('./App', () => ({
+    App: ({ onStarted }: { onStarted: (matchId: string) => void }) => (
+      <button
+        type="button"
+        onClick={() => {
+          onStarted('abc');
+        }}
+      >
+        Start
+      </button>
+    ),
+  }));
+  await startApplication(() => screen.getByRole('button', { name: 'Start' }));
+
+  screen.getByRole('button', { name: 'Start' }).click();
+
+  expect(assign).toHaveBeenCalledWith('?match=abc');
+});
+
+test('shows a fixed text and no raw one when the editor cannot be loaded', async () => {
+  window.history.replaceState(null, '', '/?editor');
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  vi.doMock('./editor/StrategyEditor', () => {
+    throw new Error(RAW);
+  });
+
+  await startApplication(() => screen.getByText('Something went wrong.'));
+
+  expect(document.body.innerHTML).not.toContain('password rejected');
 });
 
 test('shows a fallback when the application fails to render', async () => {
