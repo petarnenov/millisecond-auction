@@ -1,8 +1,8 @@
 import { readEvents, readStatus, type MatchReport } from '../api/matchApi';
 import { openMatchSocket, type SocketEnd } from '../api/matchSocket';
 import { parseEvent } from '../match/matchEvent';
-import { applyEvent, emptyScene, UnfitEventError } from '../match/scene';
-import type { Scene } from '../match/scene';
+import { UnfitEventError } from '../match/scene';
+import { appendEvent, emptyTimeline, type Timeline } from '../match/timeline';
 
 export type FeedState =
   | 'connecting'
@@ -14,7 +14,7 @@ export type FeedState =
   | 'unreadable';
 
 export interface FeedSnapshot {
-  readonly scene: Scene;
+  readonly timeline: Timeline;
   readonly state: FeedState;
   /** By seat, the first seat first. Empty until the first report. */
   readonly codeHashes: readonly string[];
@@ -42,7 +42,7 @@ const STATE_OF_END: Record<Exclude<SocketEnd, 'lost'>, FeedState> = {
 };
 
 export function initialSnapshot(): FeedSnapshot {
-  return { scene: emptyScene(), state: 'connecting', codeHashes: [] };
+  return { timeline: emptyTimeline(), state: 'connecting', codeHashes: [] };
 }
 
 // A call, so that the compiler does not take an earlier check for the current value.
@@ -186,10 +186,10 @@ export class MatchFeed {
       return;
     }
     try {
-      const scene = applyEvent(this.current.scene, event);
+      const timeline = appendEvent(this.current.timeline, event);
       this.nextSequence += 1;
       this.retryMillis = FIRST_RETRY_MILLIS;
-      this.publish({ scene });
+      this.publish({ timeline });
     } catch (error) {
       if (!(error instanceof UnfitEventError)) throw error;
       this.finish('unreadable');

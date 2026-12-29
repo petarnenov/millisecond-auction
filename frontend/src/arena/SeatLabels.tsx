@@ -1,13 +1,13 @@
 import { useRef, type RefObject } from 'react';
 import { Vector3 } from 'three';
 import { BotLabel } from '../bot/BotMark';
+import type { Bot } from '../match/scene';
 import {
   botAngle,
   GLYPH_HEIGHT,
   ORBIT_RADIUS,
   orbitPoint,
 } from './model/layout';
-import type { Standing } from './model/playback';
 import type { Show, Stage } from './stage';
 import { useArenaFrame } from './useArenaFrame';
 
@@ -18,7 +18,7 @@ const LABEL_DROP = 0.8;
 
 interface SeatLabelsProps {
   /** By seat, the first seat first. */
-  readonly standings: readonly Standing[];
+  readonly standings: readonly Pick<Bot, 'credits' | 'bankrupt'>[];
   readonly elementsRef: LabelElements;
 }
 

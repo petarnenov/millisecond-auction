@@ -15,8 +15,9 @@ docker compose up --build --wait
 ```
 
 The command returns when every service is healthy. The app is then at <http://localhost:8088>; it starts a match of the
-house bots and shows it live, in a 3D arena and in tables. The link "Write a strategy" opens the editor: change the
-sample, validate it, save it and start a practice match against the house bots you choose.
+house bots and shows it live, in a 3D arena and in tables. Under the arena you can pause the playback, play it backwards
+or choose a round, and read why each bid of that round won or lost. The link "Write a strategy" opens the editor: change
+the sample, validate it, save it and start a practice match against the house bots you choose.
 
 Stop it, keeping the stored matches and strategies:
 

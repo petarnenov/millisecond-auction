@@ -3,9 +3,10 @@
 Verified from repository files on 2026-12-29. The repository holds `INTENT.md`, this delivery package, the auction
 engine, the bot runner with its protocol and a building skeleton of the rest: a Gradle build with four Java modules and
 one npm project; the API has a PostgreSQL schema, the operations of strategies and practice matches and the live event
-stream, and the frontend shows a live or finished match in a 3D arena and in plain tables and has a strategy editor. Docker
-Compose runs all of it locally. No CI workflow exists. Everything marked "planned" is a proposal of `INTENT.md`, not a working fact. The
-first run that adds a component replaces the matching planned row or `TODO(target)` with the verified fact and its source file.
+stream, and the frontend shows a live or finished match in a 3D arena, on a timeline and in plain tables and has a strategy
+editor. Docker Compose runs all of it locally. No CI workflow exists. Everything marked "planned" is a proposal of
+`INTENT.md`, not a working fact. The first run that adds a component replaces the matching planned row or `TODO(target)`
+with the verified fact and its source file.
 
 ## Repository and architecture
 
@@ -21,7 +22,7 @@ first run that adds a component replaces the matching planned row or `TODO(targe
 | API            | `api/`        | `.api`       | Micronaut service: strategies, matches, tournaments, leaderboard, event log, WebSocket streaming      | runner adapter, house bots, house match command, strategy and match operations and live event stream built; tournaments and leaderboard planned |
 | Runner protocol | `runner-protocol/` | `.runnerprotocol` | strategy contract types and the messages between the API and the bot runner                  | built    |
 | Bot runner     | `bot-runner/` | `.botrunner` | separate process that executes strategies; no network, no secrets, no database, CPU and memory limits | process and container with limits built |
-| React app      | `frontend/`   | none         | editor, live arena, replay; one reducer turns events into scene state                                 | event reducer, event feed, plain 2D view, 3D arena and strategy editor built |
+| React app      | `frontend/`   | none         | editor, live arena, replay; one reducer turns events into scene state                                 | event reducer, event feed, plain 2D view, 3D arena, replay and strategy editor built |
 | PostgreSQL     | `api/src/main/resources/db/migration/` | none | behind the API only                                                                      | schema of strategies, matches and events built; the local run brings the server |
 
 - Dependencies between modules: `api` depends on `engine` and `runner-protocol`, `bot-runner` on `runner-protocol`. No
@@ -313,17 +314,18 @@ stored log.
 
 ## Live view
 
-The frontend shows one match in a 3D arena, see "3D arena", and in a plain 2D view: who is winning, standings, credits and
-clearing price per round, jobs, and the bids of every round. Its sources in `frontend/src`:
+The frontend shows one match in a 3D arena, see "3D arena", on a timeline, see "Replay", and in a plain 2D view: who is
+winning, standings, credits and clearing price per round, jobs, and the bids of every round. Its sources in `frontend/src`:
 
 | Directory  | Responsibility |
 | ---------- | -------------- |
-| `match/`   | event types and parser, the scene with its pure reducer `applyEvent`, standings and leaders; no React, no network |
+| `match/`   | event types and parser, the scene with its pure reducer `applyEvent`, the timeline of closed rounds, what a bot saw, why a bid won or lost, markers, standings and leaders; no React, no network |
 | `api/`     | the only calls of `fetch` and `WebSocket` |
 | `feed/`    | `MatchFeed` delivers every event once and in order to the reducer; `useMatch` gives its state to React |
 | `opening/` | the address, which match the page shows, and the defaults of a new match |
 | `editor/`  | the page that writes, validates and saves a strategy and starts a practice match |
-| `view/`    | components that draw the scene and the state of the feed, and nothing else |
+| `replay/`  | the playhead as pure functions, and the clock that moves it once per animation frame |
+| `view/`    | components that draw the scene, the timeline and the state of the feed, and nothing else |
 | `arena/`   | the 3D arena; `arena/model/` turns reduced rounds and a playhead time into effects, without React and three.js |
 | `bot/`     | the colour, mark and name of a seat, shared by `view/` and `arena/` |
 
@@ -351,11 +353,11 @@ clearing price per round, jobs, and the bids of every round. Its sources in `fro
 
 - The arena draws only what the reducer holds: `effectsAt` makes every effect from one record of a closed round. A round is
   closed once a later one exists or the match has ended.
-- It plays two rounds a second from round 1, about four minutes for a default match, while the tables show the newest state at
-  once. The caption names the shown round.
+- It draws the time of the playhead, see "Replay", while the tables show the newest state at once. The caption names the shown
+  round.
 - The times of the effects stand in one table, `EFFECT_TIMING`. Every effect that starts abruptly starts at the same moment
-  of a round, so at most three flashes fall into any second. A test samples the brightness and checks it; keep both when an
-  effect is added.
+  of a round. A test samples the brightness, also played backwards and with jumps, and checks that at most three rises and
+  three falls fall into any second; keep both when an effect is added.
 - The glyph of a bot comes from the first 30 bits of its code hash. Any change of the code, a comment too, changes it.
 - The quality level is `full`, `reduced` or `low`, in this order fewer particles, fewer pixels and no bloom. Two seconds in a
   row below 50 frames a second lower it by one; it never rises again. `data-quality` of the figure names it.
@@ -373,8 +375,9 @@ clearing price per round, jobs, and the bids of every round. Its sources in `fro
 
   The slowdown applies to the processor only, not to the graphics unit. No slower laptop was measured.
 - Provisional choices of issue #13, pending a decision of the user:
-  - The arena plays at its own pace, two rounds a second, without a control. The headline can name the winner while the arena
-    is still in an early round.
+  - The arena plays at its own pace, two rounds a second. It had no control; issue #14 replaced that provisionally with
+    Backward, Pause, Forward and a slider, see "Replay". The headline can name the winner while the arena is still in an early
+    round.
   - `GET /api/matches/{id}` answers `codeHashes`. They do not contain the code, but whoever has match IDs can see that seats
     play the same code, also across matches, and can confirm an exact guess of the code. INTENT §14 leaves the privacy of
     submitted strategies open.
@@ -385,6 +388,38 @@ clearing price per round, jobs, and the bids of every round. Its sources in `fro
   - With reduced motion the bots stand still, bids are dimmer and have no trail, a win tints the core slowly, a loss and a
     bankrupt bot fade, and shockwaves, sparks, distortion and bloom are left out.
   - At most 128 bids of a round are drawn, winners first, then the highest prices. The tables show all.
+
+## Replay
+
+- `appendEvent` in `match/timeline.ts` keeps the scene after each closed round; entry N is the state at round N, whether the
+  viewer plays forward, scrubs back or jumps. Live and replay fill it with the same function, and a test compares every entry
+  with an independent reduction of the events.
+- One playhead per page moves by itself or stands still. It keeps running where the 3D arena cannot be shown. Only the arena,
+  the timeline bar and the inspector follow it.
+- Every jump and every crossing of the moment in which bids are decided is an abrupt moment, in both directions. The playhead
+  stands still before one that would be the fourth within a second; normal play has two a second and never waits.
+- With reduced motion the scripted tests allow a step only at a jump: the heat, the glyph and the scar of a bot, the hue of
+  the core at constant brightness, and the points of the bids, which only go out.
+- In a running match the playhead waits just before the end of the last closed round, so a pause there stays on that round.
+- The round inspector works from the event log: credits, open jobs and the last clearing price before the round, the number of
+  bids and the reason of each result. The reasons follow from the auction rule; the events do not carry them.
+- Checked on 2026-12-29 in Chrome with a finished match of 8 bots: the inspector text of all 500 rounds equals an independent
+  calculation from `GET /api/matches/{id}/events`; 120 frames per second forwards and backwards on the machine named above.
+- Provisional choices of issue #14, pending a decision of the user:
+  - D1: a close auction is a round in which the draw decided between equal bids of different bots. In five matches of the four
+    house bots that marks 26-46 of 500 rounds, against 92-113 for a gap of at most one credit. Where bots share a strategy it
+    marks more: 271 and 272 rounds in two matches of 8 and 6 house bots.
+  - D2: a lead change is a round after which another bot than the last sole leader leads alone; a shared lead and the first lead
+    are not marked. The five matches had 0-5 of them, the matches of 8 and 6 bots 10 and 126.
+  - D3: the timeline moves the arena and the inspector only. Headline, standings, charts, jobs and the table of all rounds keep
+    showing the newest state.
+  - D4: the controls are Backward, Pause, Forward and the slider, two rounds a second in both directions, without a choice of
+    speed. A page opens playing forwards from round 1. Playing stops at the start and 1.5 s after the last round of an ended
+    match, so the bots no longer orbit on after it.
+  - D5: the same controls work while a match is live, up to the last closed round.
+  - D6: choosing a round pauses the playback and moves the inspector at once. The arena plays the way from nearby and jumps from
+    farther away, at most once a second, and rests 0.35 s into the round.
+  - D7: the memory of a strategy is not in the event log, so the inspector says that it is not recorded.
 
 ## Strategy editor
 

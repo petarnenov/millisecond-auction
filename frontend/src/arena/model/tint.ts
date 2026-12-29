@@ -1,6 +1,5 @@
 import type { RoundRecord } from '../../match/scene';
-import { RESOLVE_SECONDS } from './effects';
-import { ROUND_SECONDS } from './playback';
+import { RESOLVE_SECONDS, ROUND_SECONDS } from '../../replay/playhead';
 
 export const TINT_ROUNDS = 4;
 /** Low enough that no seat colour has to exceed 1 in a channel to reach it. */
@@ -10,8 +9,8 @@ export const CORE_LUMINANCE = 0.2;
 export type Rgb = readonly [number, number, number];
 
 /**
- * How much each seat colours the core: its wins of the last rounds, faded in and out, so that
- * the colour never jumps.
+ * How much each seat colours the core: its wins of the last rounds, faded in and out as the time
+ * runs. Only at a jump of the playhead the hue may step; the brightness stays the same.
  */
 export function tintWeights(
   rounds: readonly RoundRecord[],

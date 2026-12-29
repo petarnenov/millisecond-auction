@@ -27,6 +27,7 @@ One row per completed run. Numbers come from the run log, never from estimates.
 | 2026-12-29 | .claude/goal-runs/20261229T042052Z-11-compose.md | HIGH | ma.loop@2026-12-28.2 | 10 | 0 | 0 | 1 | 0 | 859230 reported by the agents | 89 min to the commit | 0 / 0 / 0 / 0 | 2 |
 | 2026-12-29 | .claude/goal-runs/20261229T063233Z-12-editor.md | HIGH | ma.loop@2026-12-28.2 | 12 | 0 | 0 | 1 | 0 | 1479184 reported by the agents | 34 min to the final gates | 0 / 0 / 0 / 0 | 2 |
 | 2026-12-29 | .claude/goal-runs/20261229T071622Z-13-arena.md | HIGH | ma.loop@2026-12-28.2 | 10 | 0 | 0 | 1 | 0 | 1233236 reported by the agents | 71 min to the final gates | 0 / 0 / 0 / 0 | 1 |
+| 2026-12-29 | .claude/goal-runs/20261229T083540Z-14-replay.md | MEDIUM | ma.loop@2026-12-28.2 | 12 | 0 | 0 | 1 | 0 | 1304864 reported by the agents | 52 min to the final gates | 0 / 0 / 0 / 0 | 3 |
 
 ## Lessons
 
