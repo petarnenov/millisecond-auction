@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { installArguslog } from './arguslog';
+import { openMatch } from './opening/openMatch';
 
 installArguslog();
 
@@ -14,7 +15,7 @@ if (!container) {
 createRoot(container).render(
   <StrictMode>
     <ArguslogErrorBoundary fallback={<p>Something went wrong.</p>}>
-      <App />
+      <App opening={openMatch()} />
     </ArguslogErrorBoundary>
   </StrictMode>,
 );
