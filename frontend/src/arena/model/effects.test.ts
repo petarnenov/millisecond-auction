@@ -27,6 +27,7 @@ import {
 import {
   CORE_LUMINANCE,
   coreColour,
+  crownedWeights,
   luminance,
   TINT_ROUNDS,
   tintWeights,
@@ -172,6 +173,7 @@ function signalsAt(
   match: ArenaMatch,
   time: number,
   motion: Motion,
+  winners: readonly number[] | null = null,
 ): Map<string, Signal> {
   const effects = effectsAt(match, time, motion);
   const signals = new Map<string, Signal>();
@@ -181,8 +183,14 @@ function signalsAt(
   };
 
   signals.set('core', { value: coreFlash(effects), abrupt: ABRUPT.level });
-  if (motion === 'reduced') {
-    const weights = tintWeights(match.rounds, time, SEATS.length);
+  // In full motion the core has a hue of its own only after an ended match.
+  if (motion === 'reduced' || winners) {
+    const recent =
+      motion === 'reduced'
+        ? tintWeights(match.rounds, time, SEATS.length)
+        : SEATS.map(() => 0);
+    const sinceEnd = time - match.rounds.length * ROUND_SECONDS;
+    const weights = crownedWeights(recent, winners, sinceEnd);
     const colour = coreColour(weights, HUE_SEATS, REST);
     CHANNELS.forEach((channel, index) => {
       const value = colour[index] ?? 0;
@@ -321,19 +329,20 @@ describe('flashes of a playhead that is steered', () => {
     motion: Motion,
     start: Playhead,
     seconds: number,
+    winners: readonly number[] | null = null,
   ) {
     const onsets: number[] = [];
     const falls: number[] = [];
     const stepped: string[] = [];
     let playhead = start;
-    let before = signalsAt(MATCH, playhead.time, motion);
+    let before = signalsAt(MATCH, playhead.time, motion, winners);
     for (let sample = 0; sample <= samples(seconds); sample += 1) {
       const command = script(sample);
       if (command) playhead = command(playhead);
       const jumpedBefore = playhead.jumpedAt;
       playhead = advancePlayhead(playhead, sample / SAMPLES_PER_SECOND, LIMITS);
       const jumped = playhead.jumpedAt !== jumpedBefore;
-      const now = signalsAt(MATCH, playhead.time, motion);
+      const now = signalsAt(MATCH, playhead.time, motion, winners);
       const changes = abruptChanges(before, now);
       if (ofBrightness(changes.rises).length > 0) onsets.push(sample);
       if (ofBrightness(changes.falls).length > 0) falls.push(sample);
@@ -426,6 +435,60 @@ describe('flashes of a playhead that is steered', () => {
       },
     );
   });
+
+  /** The last round of the match ends here, and the core turns to the winners. */
+  const END = MATCH.rounds.length * ROUND_SECONDS;
+  const AT_THE_END: readonly [string, Script, number, number][] = [
+    ['play over the end', every(100, [forward]), END - 2, 5],
+    ['play back over the end', every(100, [backward]), END + 1.5, 5],
+    [
+      'quick changes of the direction in the middle of the change of colour',
+      every(0.03, [backward, forward]),
+      END + 0.5,
+      4,
+    ],
+    [
+      'jumps away from the end and play back to it',
+      every(1.05, [toRound(2), toRound(20), forward]),
+      END + 1.5,
+      12,
+    ],
+    [
+      'quick changes of the last round and play',
+      every(0.15, [toRound(20), forward]),
+      END + 1.5,
+      6,
+    ],
+  ];
+
+  describe.each<Motion>(['full', 'reduced'])(
+    'of a match with a winner, in %s motion',
+    (motion) => {
+      test.each(AT_THE_END)(
+        'keeps %s to the flash limits and steps the hue only at a jump',
+        (_, script, start, seconds) => {
+          const seen = watch(script, motion, standingAt(start), seconds, [5]);
+
+          expect(mostInOneSecond(seen.onsets)).toBeLessThanOrEqual(3);
+          expect(mostInOneSecond(seen.falls)).toBeLessThanOrEqual(3);
+          expect(seen.stepped.filter(isHue)).toEqual([]);
+          if (motion === 'reduced') expect(seen.stepped).toEqual([]);
+        },
+      );
+
+      test('turns the core to the colour of the winner at its brightness', () => {
+        const before = signalsAt(MATCH, END, motion, [5]);
+        const crowned = signalsAt(MATCH, END + 1, motion, [5]);
+        const colourOf = (signals: ReadonlyMap<string, Signal>) =>
+          CHANNELS.map((channel) => signals.get(`hue ${channel}`)?.value ?? 0);
+
+        const [red = 0, green = 0, blue = 0] = colourOf(crowned);
+        expect(colourOf(crowned)).not.toEqual(colourOf(before));
+        expect([red, green]).toEqual([0, 0]);
+        expect(luminance([red, green, blue])).toBeCloseTo(CORE_LUMINANCE);
+      });
+    },
+  );
 
   test('steps the hue of the core at a far jump, but not its brightness', () => {
     const standing = standingAt(1.9);

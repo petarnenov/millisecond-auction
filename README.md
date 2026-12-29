@@ -17,10 +17,12 @@ docker compose up --build --wait
 The command returns when every service is healthy. The app is then at <http://localhost:8088>; it starts a match of the
 house bots and shows it live, in a 3D arena and in tables. Under the arena you can pause the playback, play it backwards
 or choose a round, and read why each bid of that round won or lost. The link "Write a strategy" opens the editor: change
-the sample, validate it, save it and start a practice match against the house bots you choose.
+the sample, validate it, save it and start a practice match or a tournament against the house bots you choose. The page of
+the tournament lists its matches with their results and opens each as a live view or a replay, except a match that ended
+without a result. The link "Leaderboard" shows the ratings, which change when a tournament ends.
 
-Tournaments have no page yet; the API runs them. List the strategy versions, start a round-robin tournament of 2 to 8 of
-them, follow it by its `tournamentId` and read the ratings when it has ended:
+The API also runs a round-robin tournament between any 2 to 8 strategy versions. List the versions, start it, follow it by
+its `tournamentId` and read the ratings when it has ended:
 
 ```sh
 curl http://localhost:8088/api/strategies

@@ -84,14 +84,15 @@ function useShow(timeline: Timeline): Show {
   const motion = useReducedMotion();
   const [colours] = useState(readPalette);
   const closed = closedRoundCount(timeline);
-  const { rounds, bots, format } = timeline.newest;
+  const { rounds, bots, format, winners } = timeline.newest;
   const startingCredits = format?.startingCredits ?? 0;
   const match = useMemo(
     () => ({ rounds: rounds.slice(0, closed), startingCredits }),
     [rounds, closed, startingCredits],
   );
   const bankruptcies = useMemo(() => bankruptciesOf(match.rounds), [match]);
-  return { match, bankruptcies, botCount: bots.length, colours, motion };
+  const botCount = bots.length;
+  return { match, bankruptcies, botCount, winners, colours, motion };
 }
 
 function captionOf({ format, rounds }: Scene, shownRound: number): string {

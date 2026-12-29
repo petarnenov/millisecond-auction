@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { listHouseBots, saveStrategy, validateStrategy } from './strategyApi';
+import {
+  listHouseBots,
+  listStrategies,
+  saveStrategy,
+  validateStrategy,
+} from './strategyApi';
 
 const RAW = 'org.postgresql.util.PSQLException: refused at db-internal:5432';
 const UNAVAILABLE = { kind: 'unavailable' };
@@ -85,6 +90,8 @@ test('posts name and code to save and answers with the version', async () => {
 });
 
 const list = () => listHouseBots();
+const { signal } = new AbortController();
+const listAll = () => listStrategies(signal);
 const validate = () => validateStrategy('code');
 const save = () => saveStrategy('Mine', 'code');
 
@@ -92,6 +99,8 @@ test.each([
   ['list', 400, 'unavailable', list],
   ['list', 404, 'unavailable', list],
   ['list', 500, 'unavailable', list],
+  ['list all', 400, 'unavailable', listAll],
+  ['list all', 500, 'unavailable', listAll],
   ['validate', 400, 'invalid', validate],
   ['validate', 409, 'unavailable', validate],
   ['validate', 500, 'unavailable', validate],
@@ -112,6 +121,7 @@ test.each([
 
 describe.each([
   ['list', list],
+  ['list all', listAll],
   ['validate', validate],
   ['save', save],
 ])('%s', (_, call) => {
@@ -137,6 +147,7 @@ test.each([
   [{ origin: 'HOUSE', name: 'Alpha' }],
   [{ origin: 'HOUSE', versionId: 'a' }],
   [{ origin: 'HOUSE', versionId: 1, name: 'Alpha' }],
+  [{ origin: 'GUEST', versionId: 'a', name: 'Alpha' }],
 ])('takes the strategy list %j as unavailable', async (body) => {
   answers(json(body));
 
@@ -177,4 +188,38 @@ test.each([
   answers(json(body, 201));
 
   expect(await save()).toEqual(UNAVAILABLE);
+});
+
+test('lists the latest version of every strategy', async () => {
+  const strategies = [
+    { origin: 'HOUSE', versionId: 'a', name: 'Alpha', versionNumber: 1 },
+    { origin: 'PLAYER', versionId: 'b', name: 'Mine', versionNumber: 3 },
+  ];
+  answers(json(strategies));
+
+  expect(await listAll()).toEqual({ kind: 'ok', value: strategies });
+  expect(fetch).toHaveBeenCalledWith('/api/strategies', { signal });
+});
+
+const STRATEGY = {
+  origin: 'HOUSE',
+  versionId: 'a',
+  name: 'Alpha',
+  versionNumber: 1,
+};
+
+test.each([
+  {},
+  [null],
+  [STRATEGY, { ...STRATEGY, versionNumber: undefined }],
+  [{ ...STRATEGY, versionNumber: 1.5 }],
+  [{ ...STRATEGY, versionNumber: '1' }],
+  [{ ...STRATEGY, origin: 'GUEST' }],
+  [{ ...STRATEGY, origin: undefined }],
+  [{ ...STRATEGY, versionId: undefined }],
+  [{ ...STRATEGY, name: undefined }],
+])('takes the full strategy list %j as unavailable', async (body) => {
+  answers(json(body));
+
+  expect(await listAll()).toEqual(UNAVAILABLE);
 });

@@ -45,6 +45,25 @@ export function hasText<K extends string>(
   return typeof field(value, key) === 'string';
 }
 
+export function isWholeNumber(value: unknown): value is number {
+  return Number.isSafeInteger(value);
+}
+
+/** Gives nothing unless the body is a list of which every element can be read. */
+export function listOf<T>(
+  body: unknown,
+  read: (element: unknown) => T | undefined,
+): T[] | undefined {
+  if (!Array.isArray(body)) return undefined;
+  const elements: T[] = [];
+  for (const element of body as unknown[]) {
+    const value = read(element);
+    if (value === undefined) return undefined;
+    elements.push(value);
+  }
+  return elements;
+}
+
 export function field(value: unknown, key: string): unknown {
   return typeof value === 'object' && value !== null
     ? (value as Readonly<Record<string, unknown>>)[key]

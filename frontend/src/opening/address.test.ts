@@ -1,31 +1,56 @@
 import { expect, test } from 'vitest';
 import {
   addMatchId,
-  asksForEditor,
   EDITOR_ADDRESS,
+  LEADERBOARD_ADDRESS,
   matchAddress,
   requestedMatchId,
+  requestedPage,
+  tournamentAddress,
+  type Page,
 } from './address';
 
 const address = (search: string) => new URL(search, 'http://localhost/');
 
-test.each<[string, string | undefined, boolean]>([
-  ['', undefined, false],
-  ['?editor', undefined, true],
-  ['?editor=', undefined, true],
-  ['?match=', undefined, false],
-  ['?match=abc', 'abc', false],
-  ['?match=abc&editor', 'abc', false],
-  ['?editor&match=abc', 'abc', false],
-  ['?match=&editor', undefined, true],
-  ['?other=editor', undefined, false],
-])('reads the address "%s"', (search, matchId, editor) => {
-  expect(requestedMatchId(address(search))).toBe(matchId);
-  expect(asksForEditor(address(search))).toBe(editor);
+const OPENING: Page = { kind: 'opening' };
+const EDITOR: Page = { kind: 'editor' };
+const LEADERBOARD: Page = { kind: 'leaderboard' };
+const MATCH: Page = { kind: 'match', matchId: 'abc' };
+const TOURNAMENT: Page = { kind: 'tournament', tournamentId: 't1' };
+
+test.each<[string, Page]>([
+  ['', OPENING],
+  ['?other=editor', OPENING],
+  ['?match=', OPENING],
+  ['?tournament=', OPENING],
+  ['?editor', EDITOR],
+  ['?editor=', EDITOR],
+  ['?match=&editor', EDITOR],
+  ['?tournament=&editor', EDITOR],
+  ['?leaderboard', LEADERBOARD],
+  ['?leaderboard=', LEADERBOARD],
+  ['?editor&leaderboard', LEADERBOARD],
+  ['?tournament=t1', TOURNAMENT],
+  ['?editor&leaderboard&tournament=t1', TOURNAMENT],
+  ['?match=&tournament=t1', TOURNAMENT],
+  ['?match=abc', MATCH],
+  ['?editor&match=abc', MATCH],
+  ['?editor&leaderboard&tournament=t1&match=abc', MATCH],
+])('reads the page of the address "%s"', (search, page) => {
+  expect(requestedPage(address(search))).toEqual(page);
 });
 
-test('builds the address of the editor', () => {
+test.each<[string, string | undefined]>([
+  ['', undefined],
+  ['?match=', undefined],
+  ['?match=abc&editor', 'abc'],
+])('reads the match of the address "%s"', (search, matchId) => {
+  expect(requestedMatchId(address(search))).toBe(matchId);
+});
+
+test('builds the addresses of the editor and the leaderboard', () => {
   expect(EDITOR_ADDRESS).toBe('?editor');
+  expect(LEADERBOARD_ADDRESS).toBe('?leaderboard');
 });
 
 test('builds the address of a match that is read back', () => {
@@ -33,6 +58,14 @@ test('builds the address of a match that is read back', () => {
   expect(requestedMatchId(address(matchAddress('a b&c=d#e')))).toBe(
     'a b&c=d#e',
   );
+});
+
+test('builds the address of a tournament that is read back', () => {
+  expect(tournamentAddress('t1')).toBe('?tournament=t1');
+  expect(requestedPage(address(tournamentAddress('a b&c=d#e')))).toEqual({
+    kind: 'tournament',
+    tournamentId: 'a b&c=d#e',
+  });
 });
 
 test('adds the match to an address and keeps the rest', () => {

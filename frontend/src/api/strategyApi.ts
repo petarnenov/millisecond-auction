@@ -1,8 +1,26 @@
-import { field, hasText, jsonPost, request, type Reply } from './http';
+import {
+  field,
+  hasText,
+  isWholeNumber,
+  jsonPost,
+  listOf,
+  request,
+  type Reply,
+} from './http';
+
+export type StrategyOrigin = 'HOUSE' | 'PLAYER';
+
+const ORIGINS: readonly StrategyOrigin[] = ['HOUSE', 'PLAYER'];
 
 export interface HouseBot {
   readonly versionId: string;
   readonly name: string;
+}
+
+/** The latest version of a strategy. */
+export interface Strategy extends HouseBot {
+  readonly origin: StrategyOrigin;
+  readonly versionNumber: number;
 }
 
 const PROBLEM_CODES = [
@@ -30,9 +48,21 @@ export interface SavedStrategy {
 export type ValidationReply = Reply<Validation, 'invalid'>;
 export type SaveReply = Reply<SavedStrategy, 'invalid' | 'houseName'>;
 
+const STRATEGIES_URL = '/api/strategies';
+
+export function listStrategies(
+  signal: AbortSignal,
+): Promise<Reply<readonly Strategy[]>> {
+  return request(
+    STRATEGIES_URL,
+    { signal },
+    { read: async (response) => listOf(await response.json(), toStrategy) },
+  );
+}
+
 export function listHouseBots(): Promise<Reply<readonly HouseBot[]>> {
   return request(
-    '/api/strategies',
+    STRATEGIES_URL,
     {},
     { read: async (response) => toHouseBots(await response.json()) },
   );
@@ -56,20 +86,30 @@ export function saveStrategy(name: string, code: string): Promise<SaveReply> {
 }
 
 function toHouseBots(body: unknown): HouseBot[] | undefined {
-  if (!Array.isArray(body)) return undefined;
-  const bots: HouseBot[] = [];
-  for (const strategy of body as unknown[]) {
-    if (
-      !hasText(strategy, 'origin') ||
-      !hasText(strategy, 'versionId') ||
-      !hasText(strategy, 'name')
-    ) {
-      return undefined;
-    }
-    const { origin, versionId, name } = strategy;
-    if (origin === 'HOUSE') bots.push({ versionId, name });
+  return listOf(body, toListed)
+    ?.filter(({ origin }) => origin === 'HOUSE')
+    .map(({ versionId, name }) => ({ versionId, name }));
+}
+
+function toListed(strategy: unknown) {
+  if (!hasText(strategy, 'versionId') || !hasText(strategy, 'name')) {
+    return undefined;
   }
-  return bots;
+  const origin = toOrigin(field(strategy, 'origin'));
+  const { versionId, name } = strategy;
+  return origin && { origin, versionId, name };
+}
+
+function toStrategy(strategy: unknown): Strategy | undefined {
+  const listed = toListed(strategy);
+  const versionNumber = field(strategy, 'versionNumber');
+  return listed && isWholeNumber(versionNumber)
+    ? { ...listed, versionNumber }
+    : undefined;
+}
+
+export function toOrigin(value: unknown): StrategyOrigin | undefined {
+  return ORIGINS.find((known) => known === value);
 }
 
 function toValidation(body: unknown): Validation | undefined {
@@ -93,8 +133,4 @@ function toSavedStrategy(body: unknown): SavedStrategy | undefined {
   return hasText(body, 'versionId') && isWholeNumber(versionNumber)
     ? { versionId: body.versionId, versionNumber }
     : undefined;
-}
-
-function isWholeNumber(value: unknown): value is number {
-  return Number.isSafeInteger(value);
 }

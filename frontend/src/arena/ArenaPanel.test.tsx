@@ -9,13 +9,16 @@ import {
   type ComponentType,
   type PropsWithChildren,
 } from 'react';
-import { PerspectiveCamera } from 'three';
+import { Color, PerspectiveCamera } from 'three';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { MatchEvent } from '../match/matchEvent';
 import { appendEvent, emptyTimeline, type Timeline } from '../match/timeline';
 import { PlaybackClock } from '../replay/PlaybackClock';
 import { usePlayback } from '../replay/usePlayback';
 import { ArenaPanel } from './ArenaPanel';
+import { Core } from './Core';
+import { coreColour, type Rgb } from './model/tint';
+import { readPalette } from './palette';
 import { LabelAnchors } from './SeatLabels';
 import { Playback } from './Playback';
 
@@ -25,6 +28,7 @@ import { Playback } from './Playback';
  */
 const fiber = vi.hoisted(() => ({
   realCanvas: false,
+  drawsCore: false,
   frames: new Set<{ run: (delta: number) => void }>(),
   state: null as object | null,
 }));
@@ -42,7 +46,9 @@ vi.mock('@react-three/fiber', async (importOriginal) => {
           {Children.toArray(props.children).filter(
             (child) =>
               isValidElement(child) &&
-              (child.type === Playback || child.type === LabelAnchors),
+              (child.type === Playback ||
+                child.type === LabelAnchors ||
+                (fiber.drawsCore && child.type === Core)),
           )}
         </div>
       ),
@@ -199,6 +205,7 @@ beforeEach(() => {
     clockFrames.delete(frame);
   });
   fiber.realCanvas = false;
+  fiber.drawsCore = false;
   fiber.frames.clear();
   canvas = document.createElement('canvas');
   camera = new PerspectiveCamera(45, 2);
@@ -282,6 +289,81 @@ describe('labels and caption', () => {
 
     expect(caption()).toBe('The arena shows round 1 of 10.');
     expect(labels()).toEqual(['Bot 190 credits', 'Bot 2bankrupt']);
+  });
+});
+
+describe('the colour of the core', () => {
+  const REST: Rgb = [0.12, 0.22, 0.5];
+  const atRest = () => coreColour([0, 0], readPalette(), REST);
+  const ofWinner = () => coreColour([1, 0], readPalette(), REST);
+
+  /** jsdom draws no material, so the elements get what the core writes to. */
+  async function openCore(log: readonly Body[]) {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    fiber.drawsCore = true;
+    const view = render(panel(log));
+    await screen.findByRole('figure', { name: 'Arena' });
+    const body = new Color();
+    const halo = new Color();
+    Object.assign(view.container.querySelector('meshbasicmaterial') as object, {
+      color: body,
+    });
+    Object.assign(view.container.querySelector('shadermaterial') as object, {
+      uniforms: { colour: { value: halo } },
+    });
+    const colours = () => [body.toArray(), halo.toArray()];
+    return { view, colours };
+  }
+
+  const both = (colour: Rgb) => [[...colour], [...colour]];
+
+  test.each([false, true])(
+    'is that of the winner after an ended match, reduced motion: %s',
+    async (reduced) => {
+      reducedMotion = reduced;
+      const { colours } = await openCore(ENDED);
+
+      play(2);
+      expect(colours()).toEqual(both(atRest()));
+      play(30);
+
+      expect(colours()).toEqual(both(ofWinner()));
+      expect(ofWinner()).not.toEqual(atRest());
+    },
+  );
+
+  test('stays at rest while the match has not ended', async () => {
+    const { colours } = await openCore(RUNNING);
+
+    play(30);
+
+    expect(colours()).toEqual(both(atRest()));
+  });
+
+  test('takes the colour when the end of the match arrives, and gives it back backwards', async () => {
+    const { view, colours } = await openCore(RUNNING);
+    play(30);
+
+    view.rerender(panel(ENDED));
+    play(30);
+    expect(colours()).toEqual(both(ofWinner()));
+    act(() => {
+      pageClock.play('backward');
+    });
+    play(30);
+
+    expect(colours()).toEqual(both(atRest()));
+  });
+
+  test('stays at rest after a match without a winner', async () => {
+    const { colours } = await openCore([
+      ...RUNNING,
+      { type: 'MATCH_ENDED', round: 2, winners: [] },
+    ]);
+
+    play(30);
+
+    expect(colours()).toEqual(both(atRest()));
   });
 });
 

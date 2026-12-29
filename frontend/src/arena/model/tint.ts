@@ -1,9 +1,12 @@
 import type { RoundRecord } from '../../match/scene';
 import { RESOLVE_SECONDS, ROUND_SECONDS } from '../../replay/playhead';
+import { smoothstep } from './effects';
 
 export const TINT_ROUNDS = 4;
 /** Low enough that no seat colour has to exceed 1 in a channel to reach it. */
 export const CORE_LUMINANCE = 0.2;
+/** How long the core takes to turn to the colour of the winners. */
+export const CROWN_SECONDS = 1;
 
 /** A colour in linear RGB. */
 export type Rgb = readonly [number, number, number];
@@ -31,6 +34,26 @@ export function tintWeights(
     }
   }
   return weights;
+}
+
+/**
+ * The weights on their way to equal ones of the winners, smoothly over the time since the last
+ * round. Without a winner they stay as they are.
+ */
+export function crownedWeights(
+  weights: readonly number[],
+  winners: readonly number[] | null,
+  secondsSinceEnd: number,
+): readonly number[] {
+  if (!winners?.length || secondsSinceEnd <= 0) return weights;
+  const progress = smoothstep(secondsSinceEnd / CROWN_SECONDS);
+  // Scaled to a total of at most 1, so that many recent wins do not hold the old hue.
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  const scale = (1 - progress) / Math.max(1, total);
+  const crown = progress / winners.length;
+  return weights.map(
+    (weight, seat) => weight * scale + (winners.includes(seat + 1) ? crown : 0),
+  );
 }
 
 function rampOf(seconds: number): number {

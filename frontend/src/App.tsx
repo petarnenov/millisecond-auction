@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { EDITOR_ADDRESS } from './opening/address';
+import { LeaderboardView } from './leaderboard/LeaderboardView';
 import type { Opening } from './opening/openMatch';
+import { PageLinks } from './PageLinks';
+import { TournamentView } from './tournament/TournamentView';
 import { MatchView } from './view/MatchView';
 
 // Loaded on demand, so that the match page does not download Monaco.
@@ -9,28 +11,44 @@ const StrategyEditor = lazy(async () => {
   return { default: StrategyEditor };
 });
 
-type PageProps =
-  | { readonly opening: Promise<Opening> }
-  | { readonly onStarted: (matchId: string) => void };
+export type AppPage =
+  | { readonly kind: 'match'; readonly opening: Promise<Opening> }
+  | { readonly kind: 'tournament'; readonly tournamentId: string }
+  | { readonly kind: 'leaderboard' }
+  | {
+      readonly kind: 'editor';
+      readonly onStarted: (matchId: string) => void;
+      readonly onEntered: (tournamentId: string) => void;
+    };
 
-export function App(page: PageProps) {
+export function App(page: AppPage) {
   return (
     <main>
       <h1>Millisecond Auction</h1>
-      {'opening' in page ? (
-        <>
-          <p className="page-link">
-            <a href={EDITOR_ADDRESS}>Write a strategy</a>
-          </p>
-          <OpenedMatch opening={page.opening} />
-        </>
-      ) : (
-        <Suspense fallback={<p>Opening the editor.</p>}>
-          <StrategyEditor onStarted={page.onStarted} />
-        </Suspense>
-      )}
+      <PageLinks current={page.kind} />
+      {contentOf(page)}
     </main>
   );
+}
+
+function contentOf(page: AppPage) {
+  switch (page.kind) {
+    case 'match':
+      return <OpenedMatch opening={page.opening} />;
+    case 'tournament':
+      return <TournamentView tournamentId={page.tournamentId} />;
+    case 'leaderboard':
+      return <LeaderboardView />;
+    case 'editor':
+      return (
+        <Suspense fallback={<p>Opening the editor.</p>}>
+          <StrategyEditor
+            onStarted={page.onStarted}
+            onEntered={page.onEntered}
+          />
+        </Suspense>
+      );
+  }
 }
 
 function OpenedMatch({ opening }: { readonly opening: Promise<Opening> }) {

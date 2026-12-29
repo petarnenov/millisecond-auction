@@ -7,7 +7,7 @@ interface Request {
   readonly url: string;
 }
 
-type Route = (request: Request) => Response;
+type Route = (request: Request) => Response | Promise<Response>;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
@@ -115,7 +115,7 @@ test('shows the editor and posts no match at ?editor', async () => {
   await startApplication(() => screen.getByText('Opening the editor.'));
   // React holds the lazy page back until an act() scope that loads it ends.
   await act(() => import('./editor/StrategyEditor'));
-  await screen.findByRole('checkbox', { name: /Alpha/ });
+  await screen.findAllByRole('checkbox', { name: /Alpha/ });
 
   expect(screen.getByRole('button', { name: 'Save' })).toBeDefined();
 
@@ -132,6 +132,44 @@ test('opens the requested match although the editor is asked for too', async () 
   expect(requests.filter((request) => request.method === 'POST')).toEqual([]);
   expect(requests.map((request) => request.url)).toContain('/api/matches/abc');
   expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+});
+
+test.each<[string, string, string]>([
+  ['?tournament=t1', 'Tournament', '/api/tournaments/t1'],
+  ['?leaderboard', 'Leaderboard', '/api/leaderboard'],
+])('opens no match at %s', async (search, heading, url) => {
+  window.history.replaceState(null, '', `/${search}`);
+  // No answer, so that the page starts no timer that would outlive the test.
+  server.route = () => new Promise<Response>(() => undefined);
+
+  await startApplication(() => screen.getByRole('heading', { name: heading }));
+
+  expect(requests.map((request) => request.url)).toContain(url);
+  expect(requests.every((request) => request.method === 'GET')).toBe(true);
+  expect(sockets).toEqual([]);
+  expect(window.location.search).toBe(search);
+});
+
+test('goes to the address of the tournament that the editor started', async () => {
+  const assign = vi.fn();
+  vi.stubGlobal('location', { href: 'http://localhost/?editor', assign });
+  vi.doMock('./App', () => ({
+    App: ({ onEntered }: { onEntered: (tournamentId: string) => void }) => (
+      <button
+        type="button"
+        onClick={() => {
+          onEntered('t1');
+        }}
+      >
+        Enter
+      </button>
+    ),
+  }));
+  await startApplication(() => screen.getByRole('button', { name: 'Enter' }));
+
+  screen.getByRole('button', { name: 'Enter' }).click();
+
+  expect(assign).toHaveBeenCalledWith('?tournament=t1');
 });
 
 test('goes to the address of the match that the editor started', async () => {
