@@ -28,8 +28,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /**
- * Asks a runner process for the decisions of one match, and keeps the memory of its bots. Not safe
- * for concurrent rounds.
+ * Asks a runner for the decisions of one match, and keeps the memory of its bots. Not safe for
+ * concurrent rounds.
  */
 public final class RunnerDecisionPort implements TrialPort {
 
@@ -88,13 +88,13 @@ public final class RunnerDecisionPort implements TrialPort {
     return new DecisionRequest(source, EngineTranslation.input(view, memory), LIMITS);
   }
 
-  // A process that left an answer unknown is retired before the executor closes, because its death
+  // A runner that left an answer unknown is retired before the executor closes, because its death
   // ends every call that still waits for it.
   private Map<BotId, StrategyResult> askRunner(Map<BotId, DecisionRequest> requests) {
     if (requests.isEmpty()) {
       return Map.of();
     }
-    RunnerProcess runner = liveRunner();
+    Runner runner = liveRunner();
     try (ExecutorService calls = Executors.newVirtualThreadPerTaskExecutor()) {
       try {
         return answers(calls, runner, requests);
@@ -109,7 +109,7 @@ public final class RunnerDecisionPort implements TrialPort {
     }
   }
 
-  private RunnerProcess liveRunner() {
+  private Runner liveRunner() {
     try {
       return host.process();
     } catch (IOException failure) {
@@ -121,7 +121,7 @@ public final class RunnerDecisionPort implements TrialPort {
   }
 
   private Map<BotId, StrategyResult> answers(
-      ExecutorService calls, RunnerProcess runner, Map<BotId, DecisionRequest> requests)
+      ExecutorService calls, Runner runner, Map<BotId, DecisionRequest> requests)
       throws InterruptedException {
     List<BotId> bots = new ArrayList<>(requests.size());
     List<Callable<StrategyResult>> exchanges = new ArrayList<>(requests.size());

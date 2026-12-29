@@ -3,8 +3,8 @@
 Verified from repository files on 2026-12-29. The repository holds `INTENT.md`, this delivery package, the auction
 engine, the bot runner with its protocol and a building skeleton of the rest: a Gradle build with four Java modules and
 one npm project; the API has a PostgreSQL schema, the operations of strategies and practice matches and the live event
-stream, and the frontend shows a live or finished match in a plain 2D view. No CI workflow or
-container file exists. Everything marked "planned" is a proposal of `INTENT.md`, not a working fact. The first run that
+stream, and the frontend shows a live or finished match in a plain 2D view. Docker Compose runs all of it locally. No CI
+workflow exists. Everything marked "planned" is a proposal of `INTENT.md`, not a working fact. The first run that
 adds a component replaces the matching planned row or `TODO(target)` with the verified fact and its source file.
 
 ## Repository and architecture
@@ -20,9 +20,9 @@ adds a component replaces the matching planned row or `TODO(target)` with the ve
 | Auction engine | `engine/`     | `.engine`    | pure Java module without Micronaut: rounds, clearing price, fees, seeded ties, event log, standings   | built    |
 | API            | `api/`        | `.api`       | Micronaut service: strategies, matches, tournaments, leaderboard, event log, WebSocket streaming      | runner adapter, house bots, house match command, strategy and match operations and live event stream built; tournaments and leaderboard planned |
 | Runner protocol | `runner-protocol/` | `.runnerprotocol` | strategy contract types and the messages between the API and the bot runner                  | built    |
-| Bot runner     | `bot-runner/` | `.botrunner` | separate process that executes strategies; no network, no secrets, no database, CPU and memory limits | process built, container limits planned |
+| Bot runner     | `bot-runner/` | `.botrunner` | separate process that executes strategies; no network, no secrets, no database, CPU and memory limits | process and container with limits built |
 | React app      | `frontend/`   | none         | editor, live arena, replay; one reducer turns events into scene state                                 | event reducer, event feed and plain 2D view built |
-| PostgreSQL     | `api/src/main/resources/db/migration/` | none | behind the API only                                                                      | schema of strategies, matches and events built; the server is supplied from outside |
+| PostgreSQL     | `api/src/main/resources/db/migration/` | none | behind the API only                                                                      | schema of strategies, matches and events built; the local run brings the server |
 
 - Dependencies between modules: `api` depends on `engine` and `runner-protocol`, `bot-runner` on `runner-protocol`. No
   module depends on `bot-runner`; the API tests and the house match command start its installed distribution as a
@@ -51,7 +51,8 @@ adds a component replaces the matching planned row or `TODO(target)` with the ve
 | Frontend checks    | Prettier, ESLint with typescript-eslint                                      | 3.10.3, 10.17.0 and 8.78.0, `frontend/package.json` |
 | Frontend tests     | Vitest, jsdom, Testing Library for React                                     | 5.1.2, 31.3.0 and 16.3.3, `frontend/package.json` |
 | Error tracking     | Arguslog: `java-sdk-micronaut` in the API, `@arguslog/sdk-react` in the frontend | 3.0.0, `gradle/libs.versions.toml`; 2.0.2, `frontend/package.json` |
-| Local run          | Docker Compose, one command (planned)                                        | TODO(target)       |
+| Local run          | Docker Compose, one command                                                  | `compose.yaml`; images below |
+| Images             | `eclipse-temurin` for build and run, `node` for the frontend build, `nginx`, `postgres` | 25.0.5.1_2 (`jdk`, `jre-alpine`), 24.22.1-alpine, 1.30.9-alpine, 17.12-alpine3.25; `Dockerfile`, `frontend/Dockerfile`, `compose.yaml` |
 
 TypeScript stays below 6.1.0 because typescript-eslint 8.78.0 supports no later version.
 Node.js 18 or newer runs the delivery package scripts; Python 3 runs the Claude path guard.
@@ -73,6 +74,7 @@ These commands are verified. Run them from the repository root.
 | Performance check, live events | `./gradlew :api:performanceTest`, needs Docker | none                                 |
 | Run the API             | `./gradlew :api:run`, with the three `DATABASE_*` variables set | none                        |
 | Run the app             | none                                            | `npm run dev --prefix frontend`, needs the running API |
+| Run everything in containers | `docker compose up --build --wait`, then <http://localhost:8088>; `docker compose down` stops it | the same command |
 | House match             | `./gradlew -q :api:playHouseMatch --args="<seed> <credits>/<instructions>"` | none           |
 
 `./gradlew build` needs a running Docker since issue #7: the API tests start one PostgreSQL container per test JVM. Without
@@ -150,6 +152,11 @@ From INTENT §9 unless noted:
     show in an event log.
   - Both readers check every length and count; a request holds at most 100,000 jobs. A request that is
     malformed or has a limit above `StrategyLimits.DEFAULT` gets no response: the runner closes the connection.
+- Lease, the way the API holds a runner that it does not start itself: a second Unix domain socket of the runner. The runner
+  accepts one lease connection, writes `READY` and a line feed into it (`RunnerHandshake.READY_LINE`) and halts with exit
+  code 3 when that connection ends, for whatever reason. The API ends the connection to end the runner, and sees a runner that
+  died by the same end. It retries a missing socket, a refused connection and an end before `READY` for the 10 seconds of
+  the start timeout; any other line is a failure at once.
 - `RunnerDecisionPort` in `.api.adapter.out.runner` is the decision port of one match and keeps the memory of its bots. A
   typed failure is a failed turn. An answer that stays unknown (crash, malformed response, failed start, or not all answers
   within the safety stop of 10 seconds per round) ends the runner process and throws `MatchVoidedException`. An amount above
@@ -205,7 +212,8 @@ From INTENT §9 unless noted:
 | `POST /api/strategies` `{name, code}` | 201 `{strategyId, versionId, versionNumber}`; every save adds a version |
 | `POST /api/strategies/validate` `{code}` | 200 `{valid, rounds, problem: {code, round}}`, `problem` only when invalid; nothing is stored |
 | `GET /api/strategies` | 200, the latest version of every strategy: `strategyId`, `name`, `origin` (`HOUSE` or `PLAYER`), `versionId`, `versionNumber`; never code |
-| `GET /metrics` | meters of HTTP, JVM and connection pool; every other management endpoint is off |
+| `GET /metrics` | meters of HTTP, JVM and connection pool |
+| `GET /health` | 200 `{status: "UP"}` or 503 `{status: "DOWN"}` for the process and the database, without details; every other management endpoint is off |
 
 - Errors have the body `{code, message}` with a fixed text: 400 `INVALID_REQUEST`, 404 `NOT_FOUND` or `STRATEGY_NOT_FOUND`,
   409 `HOUSE_STRATEGY` or `EVENTS_UNAVAILABLE`, 503 `VALIDATION_UNAVAILABLE` or `STORE_UNAVAILABLE`, 500 `INTERNAL_ERROR`,
@@ -213,11 +221,12 @@ From INTENT §9 unless noted:
 - Tables `strategies` and `strategy_versions` (`V1__strategies.sql`). A trigger rejects UPDATE, DELETE and TRUNCATE on
   `strategy_versions`, for the owner of the table too, as long as nobody disables it.
 - Save accepts code that is not valid, up to 65,536 characters. Neither operation accepts NUL or an unpaired surrogate.
-- The API needs `DATABASE_URL` (JDBC), `DATABASE_USERNAME`, `DATABASE_PASSWORD` and `BOT_RUNNER_LIB` (the `lib` directory of the
-  installed runner; `:api:run` sets it). None has a default; a missing one stops the start and is named. Flyway migrates at
-  startup.
+- The API needs `DATABASE_URL` (JDBC), `DATABASE_USERNAME`, `DATABASE_PASSWORD` and exactly one of `BOT_RUNNER_LIB` (the
+  `lib` directory of the installed runner, started as a child process; `:api:run` sets it) and `BOT_RUNNER_SOCKETS` (the
+  directory with the sockets of the runner containers). None has a default in the API; a missing one, or both runner
+  settings together, stops the start and is named. Flyway migrates at startup.
 - The runner gets none of these: its environment is empty and its libraries hold no database driver. It still runs as the
-  same operating system user as the API.
+  same operating system user as the API; in the containers it is a user with the same number, see "Local run".
 - A store that cannot be reached is answered after up to 30 seconds, the default connection timeout of the pool.
 - The API and the runner have to be installed together, because the protocol version has to match.
 - Provisional choices of issue #7, pending a decision of the user:
@@ -395,9 +404,44 @@ The charged count was identical in every run. The counted statements varied only
 - Error tracking is optional. The API reads `ARGUSLOG_DSN` and `GIT_SHA` (release) from its environment; the frontend
   build reads `VITE_ARGUSLOG_DSN` and `VITE_APP_RELEASE`, locally from the ignored `frontend/.env.local`. Without a DSN
   it is off. The engine and the bot runner never get it.
-- Planned: Docker Compose with one command for the local run. Images, ports, environment variables and health
-  endpoints: TODO(target).
+- With a second argument, the lease socket path, the runner lives until its lease ends and prints nothing; see "Contracts".
 - Public multi-tenant hosting and multi-region deployment are out of scope (INTENT §10).
+
+## Local run
+
+`docker compose up --build --wait` builds the images, starts `compose.yaml` and returns when every service is healthy.
+[README.md](../../../../README.md) is the guide for the user.
+
+| Service | Networks | Limits and restart | Health check |
+| ------- | -------- | ------------------ | ------------ |
+| `postgres` | `database` | none | `pg_isready` over TCP |
+| `bot-runner-matches`, `bot-runner-validations` | none (`network_mode: none`) | 2 CPUs, 2 GB without swap, heap 768 MB with G1; restart on failure | the lease socket exists |
+| `api` | `database`, `web` | none | `GET /health` |
+| `frontend` | `web` | none | `GET /` |
+
+- Only `frontend` is published, on `127.0.0.1:8088`. nginx serves the app and passes `/api/` and `/ws/` on to the API;
+  `/health` and `/metrics` are not reachable from outside. It looks the address of the API up again, so a recreated API needs
+  no restart of the web server.
+- Variables: `APP_PORT` (8088) and `DATABASE_PASSWORD`, whose default stands only in `compose.yaml`. The runner containers
+  get no variables. PostgreSQL applies the password only to an empty data volume.
+- The API reaches each runner over the sockets `calls.sock` and `lease.sock` in a volume that only the two share. A call that
+  cannot be cancelled ends the runner through its lease, and Docker starts a new one. When the API ends, both runners do too.
+- Two calls run at once in a runner container. The runner needs a home directory: without one GraalJS cannot unpack its
+  native library and falls back to its interpreter, with a warning in the container log.
+- The data survives `docker compose down`; `docker compose down --volumes` deletes it.
+- Checked on 2026-12-29: a match with the same seed, versions and fee gives the same log in the containers and with the child
+  process, byte for byte apart from the match ID.
+- Provisional choices of issue #11, pending a decision of the user:
+  - The database password has a public default in `compose.yaml`, an exception to rule K4.8 for this file only.
+  - The lease as an addition to the contract between API and runner, instead of access of the API to Docker.
+  - The runner is a container of its own without a network, reached over a socket in a shared volume.
+  - Two runner containers, one for matches and one for validations.
+  - The limits of a runner container in the table above.
+  - The restart policy: a runner that dies several times in a row can come back later than the start timeout, and one that
+    somebody stops by hand stays down.
+  - Only the web server is published, on this machine only.
+  - `GET /health` answers without details and does not cover the runners.
+  - The API and the runner images use one unprivileged user number. Further isolation of the runner stays open (INTENT §14).
 
 ## Branches, commits and tracker
 
