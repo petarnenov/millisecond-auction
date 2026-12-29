@@ -1,5 +1,6 @@
 package io.github.petarnenov.millisecondauction.api.application.strategy;
 
+import io.github.petarnenov.millisecondauction.api.application.store.UsesStore;
 import io.github.petarnenov.millisecondauction.api.domain.strategy.StrategyVersion;
 import jakarta.inject.Singleton;
 import java.util.List;

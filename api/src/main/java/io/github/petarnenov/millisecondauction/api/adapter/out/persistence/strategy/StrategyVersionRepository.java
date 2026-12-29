@@ -13,6 +13,9 @@ interface StrategyVersionRepository extends GenericRepository<StrategyVersionRow
 
   void save(StrategyVersionRow row);
 
+  @Query("SELECT code FROM strategy_versions WHERE id = :versionId")
+  Optional<String> codeOf(UUID versionId);
+
   @Query(
       "SELECT COALESCE(MAX(version_number), 0) FROM strategy_versions WHERE strategy_id = :strategyId")
   int latestNumber(UUID strategyId);

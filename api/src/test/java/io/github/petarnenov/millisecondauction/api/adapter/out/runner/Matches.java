@@ -23,13 +23,13 @@ import java.util.OptionalLong;
 import java.util.UUID;
 
 /** Short matches with a new job every round, and single rounds for the port. */
-final class Matches {
+public final class Matches {
 
   private static final int ROUNDS = 3;
 
   private Matches() {}
 
-  static EventLog play(DecisionPort port, int bots) {
+  public static EventLog play(DecisionPort port, int bots) {
     var configuration =
         new MatchConfiguration(
             new MatchFormat(bots, 8, ROUNDS, 10),
@@ -40,7 +40,7 @@ final class Matches {
     return new MatchLoop(port).play(new MatchId(new UUID(5, 5)), configuration);
   }
 
-  static <T extends EventPayload> List<T> payloads(EventLog log, Class<T> type) {
+  public static <T extends EventPayload> List<T> payloads(EventLog log, Class<T> type) {
     return log.events().stream()
         .map(MatchEvent::payload)
         .filter(type::isInstance)
@@ -55,7 +55,7 @@ final class Matches {
         .toList();
   }
 
-  static byte[] serialized(EventLog log) {
+  public static byte[] serialized(EventLog log) {
     return new EventLogSerializer().serialize(log);
   }
 

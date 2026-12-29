@@ -6,6 +6,7 @@ import io.github.petarnenov.millisecondauction.api.domain.strategy.StrategyOrigi
 import io.github.petarnenov.millisecondauction.api.domain.strategy.StrategyVersion;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /** Keeps strategies and their versions. A stored version is never changed or removed. */
 public interface StrategyStore {
@@ -17,6 +18,9 @@ public interface StrategyStore {
   void lock(StrategyName name, StrategyOrigin origin);
 
   Optional<StrategyCode> latestCode(StrategyName name);
+
+  /** The code of that very version. */
+  Optional<StrategyCode> codeOf(UUID versionId);
 
   /** Adds the next version; the strategy has to be locked in the current transaction. */
   StrategyVersion append(StrategyName name, StrategyCode code);

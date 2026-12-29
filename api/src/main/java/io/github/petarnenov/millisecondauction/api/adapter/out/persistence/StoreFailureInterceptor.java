@@ -1,7 +1,7 @@
 package io.github.petarnenov.millisecondauction.api.adapter.out.persistence;
 
-import io.github.petarnenov.millisecondauction.api.application.strategy.StoreUnavailableException;
-import io.github.petarnenov.millisecondauction.api.application.strategy.UsesStore;
+import io.github.petarnenov.millisecondauction.api.application.store.StoreUnavailableException;
+import io.github.petarnenov.millisecondauction.api.application.store.UsesStore;
 import io.micronaut.aop.InterceptPhase;
 import io.micronaut.aop.InterceptorBean;
 import io.micronaut.aop.MethodInterceptor;

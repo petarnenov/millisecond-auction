@@ -1,6 +1,7 @@
 package io.github.petarnenov.millisecondauction.api.adapter.in.rest.error;
 
 import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
 import io.micronaut.http.MutableHttpResponse;
 import io.micronaut.http.server.exceptions.response.ErrorContext;
 import io.micronaut.http.server.exceptions.response.ErrorResponseProcessor;
@@ -13,7 +14,9 @@ final class FixedErrorProcessor implements ErrorResponseProcessor<ErrorResponse>
   @Override
   public MutableHttpResponse<ErrorResponse> processResponse(
       ErrorContext errorContext, MutableHttpResponse<?> baseResponse) {
-    return baseResponse.body(codeOf(baseResponse.code()).body());
+    return baseResponse
+        .contentType(MediaType.APPLICATION_JSON_TYPE)
+        .body(codeOf(baseResponse.code()).body());
   }
 
   private static ErrorCode codeOf(int status) {

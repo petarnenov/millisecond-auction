@@ -17,9 +17,10 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 /** The runtime directory of one test and the hosts that use it. */
-final class RunnerWorkspace implements AutoCloseable {
+public final class RunnerWorkspace implements AutoCloseable {
 
-  static final String JAVA = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+  public static final String JAVA =
+      Path.of(System.getProperty("java.home"), "bin", "java").toString();
 
   // Relative to the api project, in which Gradle runs the tests, unless the build names it.
   private static final Path RUNNER_LIBRARIES =
@@ -30,7 +31,7 @@ final class RunnerWorkspace implements AutoCloseable {
   private final Path directory;
   private final List<RunnerHost> hosts = new ArrayList<>();
 
-  RunnerWorkspace() {
+  public RunnerWorkspace() {
     try {
       // A socket path is short by nature, unlike the temporary directory of the tests.
       directory = Files.createTempDirectory(Path.of("/tmp"), "mab-");
@@ -63,7 +64,7 @@ final class RunnerWorkspace implements AutoCloseable {
   }
 
   /** The strategies of the bots 1, 2 and so on, in this order. */
-  static Map<BotId, StrategySource> bots(StrategySource... sources) {
+  public static Map<BotId, StrategySource> bots(StrategySource... sources) {
     Map<BotId, StrategySource> bots = new LinkedHashMap<>();
     for (StrategySource source : sources) {
       bots.put(new BotId(bots.size() + 1), source);
@@ -71,11 +72,11 @@ final class RunnerWorkspace implements AutoCloseable {
     return bots;
   }
 
-  RunnerHost botRunnerHost() {
+  public RunnerHost botRunnerHost() {
     return host(botRunnerCommand(), Duration.ofMinutes(1));
   }
 
-  RunnerHost host(List<String> command, Duration startTimeout) {
+  public RunnerHost host(List<String> command, Duration startTimeout) {
     var host = new RunnerHost(new RunnerSettings(command, directory, startTimeout));
     hosts.add(host);
     return host;

@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import io.github.petarnenov.millisecondauction.api.application.strategy.StoreUnavailableException;
+import io.github.petarnenov.millisecondauction.api.application.store.StoreUnavailableException;
 import io.micronaut.aop.MethodInvocationContext;
 import io.micronaut.data.connection.exceptions.ConnectionException;
 import io.micronaut.data.connection.exceptions.NoConnectionException;

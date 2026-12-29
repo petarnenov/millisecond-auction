@@ -75,14 +75,23 @@ public final class TestApi implements AutoCloseable {
   }
 
   public HttpResponse<String> send(HttpRequest.Builder request) {
+    return send(request, BodyHandlers.ofString());
+  }
+
+  private <T> HttpResponse<T> send(
+      HttpRequest.Builder request, HttpResponse.BodyHandler<T> handler) {
     try {
-      return client.send(request.build(), BodyHandlers.ofString());
+      return client.send(request.build(), handler);
     } catch (IOException failure) {
       throw new UncheckedIOException(failure);
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
       throw new IllegalStateException("interrupted", interrupted);
     }
+  }
+
+  public HttpResponse<byte[]> bytes(HttpRequest.Builder request) {
+    return send(request, BodyHandlers.ofByteArray());
   }
 
   public HttpRequest.Builder request(String path) {
@@ -106,18 +115,22 @@ public final class TestApi implements AutoCloseable {
   }
 
   public Map<String, Object> object(HttpResponse<String> response) {
-    return parse(response, Argument.mapOf(String.class, Object.class));
+    return object(response.body());
+  }
+
+  public Map<String, Object> object(String json) {
+    return parse(json, Argument.mapOf(String.class, Object.class));
   }
 
   /** The entries of an array of objects. */
   @SuppressWarnings("unchecked")
   public List<Map<String, Object>> objects(HttpResponse<String> response) {
-    return (List<Map<String, Object>>) parse(response, Argument.of(Object.class));
+    return (List<Map<String, Object>>) parse(response.body(), Argument.of(Object.class));
   }
 
-  private <T> T parse(HttpResponse<String> response, Argument<T> type) {
+  private <T> T parse(String json, Argument<T> type) {
     try {
-      return context.getBean(JsonMapper.class).readValue(response.body(), type);
+      return context.getBean(JsonMapper.class).readValue(json, type);
     } catch (IOException failure) {
       throw new UncheckedIOException(failure);
     }

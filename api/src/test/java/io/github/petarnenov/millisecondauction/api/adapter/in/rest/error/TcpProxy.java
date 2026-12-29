@@ -11,12 +11,12 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /** Forwards to one server until it is closed, which makes the server unreachable. */
-final class TcpProxy implements AutoCloseable {
+public final class TcpProxy implements AutoCloseable {
 
   private final ServerSocket listener;
   private final List<Socket> sockets = new CopyOnWriteArrayList<>();
 
-  TcpProxy(String host, int port) {
+  public TcpProxy(String host, int port) {
     try {
       listener = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
     } catch (IOException failure) {
@@ -25,7 +25,7 @@ final class TcpProxy implements AutoCloseable {
     Thread.ofVirtual().start(() -> accept(host, port));
   }
 
-  String address() {
+  public String address() {
     return listener.getInetAddress().getHostAddress() + ":" + listener.getLocalPort();
   }
 
@@ -54,7 +54,7 @@ final class TcpProxy implements AutoCloseable {
   }
 
   /** Ends every connection and refuses new ones. */
-  void cut() {
+  public void cut() {
     close();
   }
 

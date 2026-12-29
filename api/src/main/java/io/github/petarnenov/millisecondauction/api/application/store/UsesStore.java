@@ -1,4 +1,4 @@
-package io.github.petarnenov.millisecondauction.api.application.strategy;
+package io.github.petarnenov.millisecondauction.api.application.store;
 
 import io.micronaut.aop.Around;
 import java.lang.annotation.Documented;
