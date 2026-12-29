@@ -17,15 +17,15 @@ with the verified fact and its source file.
 | Component      | Directory     | Package      | Role                                                                                                  | Status   |
 | -------------- | ------------- | ------------ | ----------------------------------------------------------------------------------------------------- | -------- |
 | Auction engine | `engine/`     | `.engine`    | pure Java module without Micronaut: rounds, clearing price, fees, seeded ties, event log, standings   | built    |
-| API            | `api/`        | `.api`       | Micronaut service: strategies, matches, tournaments, leaderboard, event log, WebSocket streaming      | runner adapter built, the rest skeleton |
+| API            | `api/`        | `.api`       | Micronaut service: strategies, matches, tournaments, leaderboard, event log, WebSocket streaming      | runner adapter, house bots and house match command built, the rest skeleton |
 | Runner protocol | `runner-protocol/` | `.runnerprotocol` | strategy contract types and the messages between the API and the bot runner                  | built    |
 | Bot runner     | `bot-runner/` | `.botrunner` | separate process that executes strategies; no network, no secrets, no database, CPU and memory limits | process built, container limits planned |
 | React app      | `frontend/`   | none         | editor, live arena, replay; one reducer turns events into scene state                                 | skeleton |
 | PostgreSQL     | TODO(target)  | none         | behind the API only                                                                                   | planned  |
 
 - Dependencies between modules: `api` depends on `engine` and `runner-protocol`, `bot-runner` on `runner-protocol`. No
-  module depends on `bot-runner`; the API tests only start its installed distribution. `runner-protocol` depends on
-  nothing. `engine` depends on nothing: `:engine:verifyEnginePurity`, part of `check`, fails when its production classpath
+  module depends on `bot-runner`; the API tests and the house match command start its installed distribution as a
+  process. `runner-protocol` depends on nothing. `engine` depends on nothing: `:engine:verifyEnginePurity`, part of `check`, fails when its production classpath
   or annotation processors hold any dependency, or when those of its tests hold Micronaut, another module or a local file.
 - There is no ADR directory. The design record is `INTENT.md`.
 
@@ -66,6 +66,7 @@ These commands are verified. Run them from the repository root.
 | Typecheck               | `./gradlew testClasses`                         | `npm run typecheck --prefix frontend`      |
 | Unit tests              | `./gradlew test`                                | `npm run test --prefix frontend`           |
 | Performance check       | `./gradlew :engine:performanceTest`             | none                                       |
+| House match             | `./gradlew -q :api:playHouseMatch --args="<seed> <credits>/<instructions>"` | none           |
 
 `./gradlew build` includes the format check, lint, engine purity and tests, but not the performance check, which prints the
 time of a default match and fails above 2 seconds. `npm run verify` runs the format check, lint,
@@ -183,6 +184,36 @@ From INTENT §9 unless noted:
 - A change to the auction rules or to event content raises `EngineVersion.CURRENT`.
 - The log names no strategy version. The match record of issue #8 has to keep the version of every seat (INTENT §6, bot
   identity).
+
+## House bots and the house match
+
+- `HouseBot` in `.api.domain.strategy` names the four house bots; their sources are `strategies/house/*.js` in the
+  resources of the API. `strategies/sample.js` is the sample of INTENT §5; no code reads it before the editor exists.
+- `playHouseMatch` seats Greedy, Sniper, Miser and Chaos on seats 1 to 4, plays 500 rounds on 4 cores through
+  `RunnerDecisionPort`, so with `StrategyLimits.DEFAULT`, and prints the event log to standard output. The match ID is
+  derived from the seed. The task is not part of `check`.
+- The second argument is the thinking fee: `1/50`, for example, means 1 credit per started 50 statements. It has no
+  default.
+- The command prints one fixed text to standard error when there is no log, and exits with 2 for wrong arguments and 1
+  otherwise. Gradle turns both into its own exit code 1 and adds its own failure message. Causes go to
+  `house-match.log`, the error output of the runner to `runner-errors.log`, both in `api/build/house-match/`.
+- Provisional choices of issue #6, pending a decision of the user:
+  - The level of the thinking fee is not settled (INTENT §14): no production code holds a value.
+  - The economy of the house match: 1,000 starting credits, reserve price 1, a job every 2 rounds, size 2-6 slices, slack
+    2-8 rounds, reward 5-20 credits per slice. The constants are in `PlayHouseMatch` only.
+  - The strategy contract gives no seed, so Chaos keeps a small generator in its `memory` and mixes in the newest job and
+    the last clearing price, which follow from the match seed.
+  - The scenario of INTENT §12.7 is a test, `PreparedScenarioTest`: Greedy against `deliberate.js`, a test resource that
+    plans over every set of open jobs, with seed 20261228 at the fees 0 and 1/50.
+- Measured for the scenario over 11 seeds (1-10 and 20261228) with a prototype and the real runner, as input for the open
+  question of the fee:
+
+| Fee   | Greedy wins | `deliberate` wins |
+| ----- | ----------- | ----------------- |
+| 0     | 0           | 11                |
+| 1/200 | 3           | 8                 |
+| 1/100 | 7           | 4                 |
+| 1/50  | 11          | 0                 |
 
 ## Measured stability of statement counting
 
