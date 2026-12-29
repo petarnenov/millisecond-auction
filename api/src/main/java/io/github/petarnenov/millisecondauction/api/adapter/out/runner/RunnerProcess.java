@@ -53,7 +53,7 @@ final class RunnerProcess implements AutoCloseable {
     RunnerProcess runner = null;
     boolean ready = false;
     try {
-      runner = launch(settings.command(), directory);
+      runner = launch(settings, directory);
       runner.awaitReady(settings.startTimeout());
       ready = true;
       return runner;
@@ -93,14 +93,14 @@ final class RunnerProcess implements AutoCloseable {
         parent.toAbsolutePath(), "r", PosixFilePermissions.asFileAttribute(ownerOnly));
   }
 
-  private static RunnerProcess launch(List<String> command, Path directory) throws IOException {
+  private static RunnerProcess launch(RunnerSettings settings, Path directory) throws IOException {
     Path socket = directory.resolve("s");
-    List<String> commandLine = new ArrayList<>(command);
+    List<String> commandLine = new ArrayList<>(settings.command());
     commandLine.add(socket.toString());
     ProcessBuilder builder =
         new ProcessBuilder(commandLine)
             .directory(directory.toFile())
-            .redirectError(ProcessBuilder.Redirect.INHERIT);
+            .redirectError(settings.errorOutput());
     builder.environment().clear();
     return new RunnerProcess(builder.start(), directory, socket);
   }

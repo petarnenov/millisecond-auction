@@ -1,0 +1,15 @@
+<configuration>
+  <!-- The terminal carries the event log or one fixed text, so Logback prints nothing itself. -->
+  <statusListener class="ch.qos.logback.core.status.NopStatusListener"/>
+
+  <appender name="FILE" class="ch.qos.logback.core.FileAppender">
+    <file>${houseMatch.logDirectory:-${java.io.tmpdir}}/house-match.log</file>
+    <encoder>
+      <pattern>%d{ISO8601} %-5level %logger - %msg%n</pattern>
+    </encoder>
+  </appender>
+
+  <root level="INFO">
+    <appender-ref ref="FILE"/>
+  </root>
+</configuration>

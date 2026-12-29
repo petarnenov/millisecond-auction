@@ -15,7 +15,8 @@ micronaut {
     }
 }
 
-// The tests start the installed runner as a process; it stays off every class path of the API.
+// The tests and the house match command start the installed runner as a process; it stays off every
+// class path of the API.
 val runnerLibraries = project(":bot-runner").layout.buildDirectory.dir("install/bot-runner/lib")
 
 tasks.test {
@@ -30,6 +31,26 @@ tasks.test {
             .get()
             .asFile.absolutePath,
     )
+}
+
+val houseMatchLogs = layout.buildDirectory.dir("house-match")
+
+tasks.register<JavaExec>("playHouseMatch") {
+    group = "application"
+    description = "Plays a seeded match between the house bots and prints its event log"
+    dependsOn(":bot-runner:installDist")
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass = "io.github.petarnenov.millisecondauction.api.configuration.match.HouseMatchApplication"
+    systemProperty(
+        "botRunner.lib",
+        runnerLibraries
+            .get()
+            .asFile.absolutePath,
+    )
+    systemProperty("logback.configurationFile", "logback-house-match.xml")
+    val logDirectory = houseMatchLogs.get().asFile
+    systemProperty("houseMatch.logDirectory", logDirectory.absolutePath)
+    doFirst { logDirectory.mkdirs() }
 }
 
 dependencies {
