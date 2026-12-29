@@ -76,7 +76,7 @@ class StrategyStoreTest {
         "UPDATE strategy_versions SET code = 'changed'",
         "UPDATE strategy_versions SET version_number = version_number",
         "DELETE FROM strategy_versions",
-        "TRUNCATE strategy_versions",
+        "TRUNCATE strategy_versions CASCADE",
         "TRUNCATE strategies CASCADE"
       })
   void refusesToChangeOrRemoveAStoredVersion(String statement) throws SQLException {

@@ -1,5 +1,6 @@
 package io.github.petarnenov.millisecondauction.api.application.strategy;
 
+import io.github.petarnenov.millisecondauction.api.application.store.UsesStore;
 import io.github.petarnenov.millisecondauction.api.domain.strategy.HouseBot;
 import io.github.petarnenov.millisecondauction.api.domain.strategy.StrategyCode;
 import io.github.petarnenov.millisecondauction.api.domain.strategy.StrategyName;

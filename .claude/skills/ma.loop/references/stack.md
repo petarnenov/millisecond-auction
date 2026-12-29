@@ -2,9 +2,9 @@
 
 Verified from repository files on 2026-12-29. The repository holds `INTENT.md`, this delivery package, the auction
 engine, the bot runner with its protocol and a building skeleton of the rest: a Gradle build with four Java modules and
-one npm project; the API has a PostgreSQL schema and its first operations. No CI workflow or container file exists.
-Everything marked "planned" is a proposal of `INTENT.md`, not a working fact. The first run that adds a component replaces
-the matching planned row or `TODO(target)` with the verified fact and its source file.
+one npm project; the API has a PostgreSQL schema and the operations of strategies and practice matches. No CI workflow or
+container file exists. Everything marked "planned" is a proposal of `INTENT.md`, not a working fact. The first run that
+adds a component replaces the matching planned row or `TODO(target)` with the verified fact and its source file.
 
 ## Repository and architecture
 
@@ -17,11 +17,11 @@ the matching planned row or `TODO(target)` with the verified fact and its source
 | Component      | Directory     | Package      | Role                                                                                                  | Status   |
 | -------------- | ------------- | ------------ | ----------------------------------------------------------------------------------------------------- | -------- |
 | Auction engine | `engine/`     | `.engine`    | pure Java module without Micronaut: rounds, clearing price, fees, seeded ties, event log, standings   | built    |
-| API            | `api/`        | `.api`       | Micronaut service: strategies, matches, tournaments, leaderboard, event log, WebSocket streaming      | runner adapter, house bots, house match command and strategy operations built; matches, tournaments, leaderboard and streaming planned |
+| API            | `api/`        | `.api`       | Micronaut service: strategies, matches, tournaments, leaderboard, event log, WebSocket streaming      | runner adapter, house bots, house match command, strategy and match operations built; tournaments, leaderboard and streaming planned |
 | Runner protocol | `runner-protocol/` | `.runnerprotocol` | strategy contract types and the messages between the API and the bot runner                  | built    |
 | Bot runner     | `bot-runner/` | `.botrunner` | separate process that executes strategies; no network, no secrets, no database, CPU and memory limits | process built, container limits planned |
 | React app      | `frontend/`   | none         | editor, live arena, replay; one reducer turns events into scene state                                 | skeleton |
-| PostgreSQL     | `api/src/main/resources/db/migration/` | none | behind the API only                                                                      | schema of strategies built; the server is supplied from outside |
+| PostgreSQL     | `api/src/main/resources/db/migration/` | none | behind the API only                                                                      | schema of strategies, matches and events built; the server is supplied from outside |
 
 - Dependencies between modules: `api` depends on `engine` and `runner-protocol`, `bot-runner` on `runner-protocol`. No
   module depends on `bot-runner`; the API tests and the house match command start its installed distribution as a
@@ -131,7 +131,8 @@ From INTENT §9 unless noted:
 
 ## Contracts
 
-- Planned REST and WebSocket operations: the table of INTENT §8. The strategy operations exist, see "Strategies and database".
+- Planned REST and WebSocket operations: the table of INTENT §8. The strategy and match operations exist, see "Strategies and
+  database" and "Matches".
 - Strategy contract: INTENT §5, as Java types in `.runnerprotocol.strategy`.
 - Runner protocol, version 2, written by `RequestCodec` and `ResponseCodec` in `.runnerprotocol.message`: one connection to
   a Unix domain socket carries one request and one response. Numbers are big-endian; a text is its length in UTF-16 units
@@ -165,8 +166,8 @@ From INTENT §9 unless noted:
   a promise reaction, as in `promise.then(JSON.stringify)`, only rejects the promise; the call continues at its real count.
 - The statement limit does not bound the time inside one built-in, and heavy work inside built-ins costs few statements.
   `Array.prototype.indexOf` on an array-like of length 2^53 - 1 cannot be cancelled inside the process.
-- The GraalJS version and the limits influence counts and results. A change to either can change an event log, so the
-  component that runs matches has to tie them to the engine version.
+- The GraalJS version and the limits influence counts and results. A change to either can change an event log, so a test
+  of the API ties both to the engine version: when it fails, `EngineVersion.CURRENT` has to be raised with the change.
 - Event log, written by `EventLogSerializer` of the engine: JSON Lines in UTF-8, one event per line, each line ends with
   LF, no spaces, fixed key order, integers in decimal. JavaScript reads integers exactly only up to 2^53 - 1.
 - Every event starts with `match` (UUID), `sequence` (from 1, gapless), `round` and `type`. The match ID is an input of the
@@ -191,8 +192,7 @@ From INTENT §9 unless noted:
 - Inside a round the events follow the order of this table; the four types from `JOB_COMPLETED` to `BOT_BANKRUPT` are
   grouped per bot. Bots follow in seat order and the jobs of a bot in arrival order.
 - A change to the auction rules or to event content raises `EngineVersion.CURRENT`.
-- The log names no strategy version. The match record of issue #8 has to keep the version of every seat (INTENT §6, bot
-  identity).
+- The log names no strategy version. The table `match_seats` keeps the version of every seat (INTENT §6, bot identity).
 
 ## Strategies and database
 
@@ -203,8 +203,9 @@ From INTENT §9 unless noted:
 | `GET /api/strategies` | 200, the latest version of every strategy: `strategyId`, `name`, `origin` (`HOUSE` or `PLAYER`), `versionId`, `versionNumber`; never code |
 | `GET /metrics` | meters of HTTP, JVM and connection pool; every other management endpoint is off |
 
-- Errors have the body `{code, message}` with a fixed text: 400 `INVALID_REQUEST`, 404 `NOT_FOUND`, 409 `HOUSE_STRATEGY`, 503
-  `VALIDATION_UNAVAILABLE` or `STORE_UNAVAILABLE`, 500 `INTERNAL_ERROR`, other statuses `REQUEST_REFUSED`. Causes go to the log.
+- Errors have the body `{code, message}` with a fixed text: 400 `INVALID_REQUEST`, 404 `NOT_FOUND` or `STRATEGY_NOT_FOUND`,
+  409 `HOUSE_STRATEGY` or `EVENTS_UNAVAILABLE`, 503 `VALIDATION_UNAVAILABLE` or `STORE_UNAVAILABLE`, 500 `INTERNAL_ERROR`,
+  other statuses `REQUEST_REFUSED`. Causes go to the log.
 - Tables `strategies` and `strategy_versions` (`V1__strategies.sql`). A trigger rejects UPDATE, DELETE and TRUNCATE on
   `strategy_versions`, for the owner of the table too, as long as nobody disables it.
 - Save accepts code that is not valid, up to 65,536 characters. Neither operation accepts NUL or an unpaired surrogate.
@@ -226,6 +227,36 @@ From INTENT §9 unless noted:
   - A validation without a result, the safety stop included, is 503 and never a judgment of the strategy.
   - The new dependencies, and Docker as a condition of `./gradlew build`.
 
+## Matches
+
+| Operation | Answer |
+| --------- | ------ |
+| `POST /api/matches` `{strategyVersionIds, seed, thinkingFee: {credits, instructions}}` | 201 `{matchId}` as soon as the match is stored; it is played afterwards |
+| `GET /api/matches/{id}` | 200 `{matchId, status, standings}`; `status` is `RUNNING`, `FINISHED` or `VOID`; `standings` only when `FINISHED`: `seat`, `strategyVersionId`, `credits`, `bankrupt` in the order of the engine |
+| `GET /api/matches/{id}/events?from={sequence}` | 200 `application/x-ndjson`, the lines of the event log from that sequence on; `from` is 1 when absent, and the answer is empty beyond the end; 409 unless `FINISHED` |
+
+- 2 to 8 version IDs, repeats allowed; the position is the seat. The seed lies within ±(2^53 - 1). `credits` is 0 to
+  2^53 - 1 and `instructions` 1 to 2^53 - 1. Every field is required, and numbers have to be whole JSON numbers.
+- Tables `matches`, `match_seats` and `match_events` (`V2__matches.sql`). A row of `matches` holds the engine version, the
+  seed, the fee, the format and the economy, so a match can be played again. An event needs its predecessor through a foreign key,
+  so a stored log has no gap. A trigger rejects UPDATE, DELETE and TRUNCATE on `match_events`.
+- The log, the standings and `FINISHED` are stored in one transaction. A match without a result is `VOID` and has neither
+  log nor standings; the cause goes to the API log only.
+- Matches are played one at a time in the order of their start, in a runner process of their own; validations use another.
+  The queue has no limit and is not stored.
+- Run one API process per database: a start marks every match that is still `RUNNING` as `VOID`. A stop voids the match that
+  is being played; the waiting ones stay `RUNNING` until the next start.
+- Provisional choices of issue #8, pending a decision of the user:
+  - A start does not wait for the result, and the client polls the status.
+  - The bots are chosen by strategy version ID, and the position in the list is the seat.
+  - The thinking fee is a required part of the request, an addition to the issue; its level stays open (INTENT §14).
+  - Matches use the economy of the house match.
+  - The events are JSON Lines, as the engine writes them, and are readable only when the match is `FINISHED`.
+  - Matches wait for each other, so a result within seconds needs that no other match is waiting.
+  - Every match without a result is `VOID`, whatever the cause, and one API process per database is assumed.
+  - The tie of the GraalJS version and the limits to the engine version is a test.
+  - The standings are stored with the match and name the strategy version, not the strategy.
+
 ## House bots and the house match
 
 - `HouseBot` in `.api.domain.strategy` names the four house bots; their sources are `strategies/house/*.js` in the
@@ -241,7 +272,8 @@ From INTENT §9 unless noted:
 - Provisional choices of issue #6, pending a decision of the user:
   - The level of the thinking fee is not settled (INTENT §14): no production code holds a value.
   - The economy of the house match: 1,000 starting credits, reserve price 1, a job every 2 rounds, size 2-6 slices, slack
-    2-8 rounds, reward 5-20 credits per slice. The constants are in `PlayHouseMatch` only.
+    2-8 rounds, reward 5-20 credits per slice. The constants are in `StandardMatch`, which
+    the matches of the API use too.
   - The strategy contract gives no seed, so Chaos keeps a small generator in its `memory` and mixes in the newest job and
     the last clearing price, which follow from the match seed.
   - The scenario of INTENT §12.7 is a test, `PreparedScenarioTest`: Greedy against `deliberate.js`, a test resource that

@@ -193,7 +193,7 @@ class ErrorResponseTest {
 
   private static void assertStoreUnavailable(TestApi api, HttpResponse<String> response) {
     assertError(
-        api, response, 503, "STORE_UNAVAILABLE", "The strategies cannot be reached at the moment.");
+        api, response, 503, "STORE_UNAVAILABLE", "The data cannot be reached at the moment.");
   }
 
   private static void assertValidationUnavailable(TestApi api, HttpResponse<String> response) {

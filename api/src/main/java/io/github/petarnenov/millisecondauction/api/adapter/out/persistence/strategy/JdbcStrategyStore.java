@@ -33,6 +33,11 @@ final class JdbcStrategyStore implements StrategyStore {
   }
 
   @Override
+  public Optional<StrategyCode> codeOf(UUID versionId) {
+    return versions.codeOf(versionId).map(StrategyCode::new);
+  }
+
+  @Override
   public StrategyVersion append(StrategyName name, StrategyCode code) {
     StrategyRow strategy = strategies.getByName(name.value());
     int number = versions.latestNumber(strategy.id()) + 1;

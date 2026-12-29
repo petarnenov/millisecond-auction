@@ -11,6 +11,8 @@ import io.github.petarnenov.millisecondauction.api.adapter.out.persistence.TestD
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -53,6 +55,53 @@ class RunnerIsolationTest {
   }
 
   @Test
+  void playsMatchesInARunnerOfTheirOwnWithoutDatabaseSettings()
+      throws IOException, InterruptedException {
+    var database = TestDatabase.create();
+    List<ProcessHandle> both;
+    try (var api = TestApi.start(database)) {
+      api.validate("export function decide() { return { bids: [] }; }");
+      var validationRunner = runner();
+      var greedy = greedyVersion(api);
+
+      var started =
+          api.post(
+              "/api/matches",
+              "{\"strategyVersionIds\":[\""
+                  + greedy
+                  + "\",\""
+                  + greedy
+                  + "\"],\"seed\":1,\"thinkingFee\":{\"credits\":0,\"instructions\":1}}");
+      assertEquals(201, started.statusCode(), started.body());
+      var deadline = Instant.now().plus(Duration.ofSeconds(30));
+      while (runners().size() < 2) {
+        assertTrue(Instant.now().isBefore(deadline), "the match got no runner of its own");
+        Thread.onSpinWait();
+      }
+
+      both = runners();
+      assertTrue(both.contains(validationRunner));
+      for (var runner : both) {
+        assertEquals(
+            processStatus("ww", runner.pid()),
+            processStatus("eww", runner.pid()),
+            "a runner has an environment");
+      }
+    }
+    for (var runner : both) {
+      runner.onExit().orTimeout(30, TimeUnit.SECONDS).join();
+    }
+  }
+
+  private static String greedyVersion(TestApi api) {
+    return api.objects(api.get("/api/strategies")).stream()
+        .filter(strategy -> strategy.get("name").equals("Greedy"))
+        .map(strategy -> (String) strategy.get("versionId"))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  @Test
   void givesTheRunnerNoDatabaseDriverAndNoFramework() throws IOException {
     var libraries = Path.of(System.getProperty("botRunner.lib"));
     List<String> entries = new ArrayList<>();
@@ -87,14 +136,19 @@ class RunnerIsolationTest {
   }
 
   private static ProcessHandle runner() throws IOException, InterruptedException {
+    var runners = runners();
+    assertEquals(1, runners.size(), "one runner");
+    return runners.getFirst();
+  }
+
+  private static List<ProcessHandle> runners() throws IOException, InterruptedException {
     var runners = new ArrayList<ProcessHandle>();
     for (var child : ProcessHandle.current().children().toList()) {
       if (processStatus("ww", child.pid()).contains(RUNNER_CLASS)) {
         runners.add(child);
       }
     }
-    assertEquals(1, runners.size(), "one runner");
-    return runners.getFirst();
+    return runners;
   }
 
   private static String processStatus(String options, long pid)

@@ -1,4 +1,4 @@
-package io.github.petarnenov.millisecondauction.api.application.strategy;
+package io.github.petarnenov.millisecondauction.api.application.store;
 
 public final class StoreUnavailableException extends RuntimeException {
   private static final long serialVersionUID = 1L;

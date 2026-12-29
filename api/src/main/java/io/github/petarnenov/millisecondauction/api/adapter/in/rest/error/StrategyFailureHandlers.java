@@ -1,7 +1,7 @@
 package io.github.petarnenov.millisecondauction.api.adapter.in.rest.error;
 
+import io.github.petarnenov.millisecondauction.api.application.store.StoreUnavailableException;
 import io.github.petarnenov.millisecondauction.api.application.strategy.HouseStrategyException;
-import io.github.petarnenov.millisecondauction.api.application.strategy.StoreUnavailableException;
 import io.github.petarnenov.millisecondauction.api.application.strategy.ValidationUnavailableException;
 import io.github.petarnenov.millisecondauction.api.domain.strategy.InvalidStrategyException;
 import io.micronaut.context.annotation.Factory;
@@ -20,19 +20,19 @@ final class StrategyFailureHandlers {
 
   @Singleton
   ExceptionHandler<HouseStrategyException, HttpResponse<ErrorResponse>> houseStrategy() {
-    return (request, failure) -> answer(HttpStatus.CONFLICT, ErrorCode.HOUSE_STRATEGY);
+    return (request, failure) -> ErrorCode.HOUSE_STRATEGY.answer(HttpStatus.CONFLICT);
   }
 
   @Singleton
   ExceptionHandler<InvalidStrategyException, HttpResponse<ErrorResponse>> invalidStrategy() {
-    return (request, failure) -> answer(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_REQUEST);
+    return (request, failure) -> ErrorCode.INVALID_REQUEST.answer(HttpStatus.BAD_REQUEST);
   }
 
   @Singleton
   ExceptionHandler<StoreUnavailableException, HttpResponse<ErrorResponse>> storeUnavailable() {
     return (request, failure) -> {
       LOG.error("The store cannot be reached", failure);
-      return answer(HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.STORE_UNAVAILABLE);
+      return ErrorCode.STORE_UNAVAILABLE.answer(HttpStatus.SERVICE_UNAVAILABLE);
     };
   }
 
@@ -41,11 +41,7 @@ final class StrategyFailureHandlers {
       validationUnavailable() {
     return (request, failure) -> {
       LOG.error("A validation ended without a result", failure);
-      return answer(HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.VALIDATION_UNAVAILABLE);
+      return ErrorCode.VALIDATION_UNAVAILABLE.answer(HttpStatus.SERVICE_UNAVAILABLE);
     };
-  }
-
-  private static HttpResponse<ErrorResponse> answer(HttpStatus status, ErrorCode code) {
-    return HttpResponse.<ErrorResponse>status(status).body(code.body());
   }
 }
