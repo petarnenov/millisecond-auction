@@ -8,11 +8,11 @@ import java.math.BigInteger;
  * Reads a number of a request from its JSON node, because binding to a long would turn a text or a
  * fraction into one.
  */
-final class WholeNumber {
+public final class WholeNumber {
 
   private WholeNumber() {}
 
-  static long of(JsonNode node) {
+  public static long of(JsonNode node) {
     if (node == null || !node.isNumber()) {
       throw new InvalidMatchException("a number is missing");
     }

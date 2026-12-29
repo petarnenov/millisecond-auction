@@ -9,9 +9,9 @@ import io.micronaut.serde.annotation.SerdeableGenerated;
 @Serdeable
 // The generated serializers do not compile under -Werror.
 @SerdeableGenerated(skip = true)
-record ThinkingFeeRequest(JsonNode credits, JsonNode instructions) {
+public record ThinkingFeeRequest(JsonNode credits, JsonNode instructions) {
 
-  ThinkingFeeRate rate() {
+  public ThinkingFeeRate rate() {
     return MatchSetup.thinkingFee(WholeNumber.of(credits), WholeNumber.of(instructions));
   }
 }

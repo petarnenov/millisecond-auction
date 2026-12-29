@@ -35,13 +35,14 @@ public class StartMatch {
   public UUID start(MatchSetup setup) {
     // The match has to be committed before another thread can end it.
     ScheduledMatch match = records.open(setup);
-    UUID matchId = match.id().value();
-    // The feed is open before anyone learns the ID, so a waiting match can be watched.
-    handOver(match, liveMatches.open(matchId));
-    return matchId;
+    queue(match);
+    return match.id().value();
   }
 
-  private void handOver(ScheduledMatch match, MatchFeed feed) {
+  /** Hands a stored and committed match over to be played. */
+  public void queue(ScheduledMatch match) {
+    // The feed is open before anyone learns the ID, so a waiting match can be watched.
+    MatchFeed feed = liveMatches.open(match.id().value());
     try {
       executor.execute(() -> playMatch.play(match, feed));
     } catch (RejectedExecutionException rejected) {
