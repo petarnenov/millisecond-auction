@@ -1,0 +1,201 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  color: #efefef;
+  background: #0b0b0b;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 80rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1rem;
+  color: #9c9c9c;
+}
+
+.headline,
+.standings,
+figure,
+.scroll {
+  background: #191919;
+  border-radius: 0.5rem;
+}
+
+.headline {
+  padding: 0.75rem 1rem;
+}
+
+.headline p {
+  margin: 0.25rem 0;
+}
+
+.statement {
+  font-size: clamp(1.25rem, 4vw, 2rem);
+  font-weight: 700;
+}
+
+.rule {
+  color: #9c9c9c;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+caption {
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  font-weight: 600;
+}
+
+th,
+td {
+  padding: 0.3rem 0.75rem;
+  border-bottom: 1px solid #303030;
+  text-align: left;
+  vertical-align: top;
+  font-variant-numeric: tabular-nums;
+}
+
+.scroll {
+  max-height: 24rem;
+  overflow: auto;
+}
+
+.scroll td {
+  white-space: nowrap;
+}
+
+.scroll thead th {
+  position: sticky;
+  top: 0;
+  background: #191919;
+  border-bottom-color: #474747;
+}
+
+.bids,
+.legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bot-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  white-space: nowrap;
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+  gap: 1rem;
+}
+
+figure {
+  margin: 0;
+  padding: 0.75rem;
+}
+
+figcaption {
+  font-weight: 600;
+}
+
+figure > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+figure text {
+  fill: #9c9c9c;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+figure .end-label {
+  fill: #efefef;
+}
+
+.grid {
+  stroke: #303030;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.axis {
+  stroke: #474747;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.line {
+  fill: none;
+  stroke: var(--bot, #efefef);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.mark {
+  fill: var(--bot);
+}
+
+figure > svg .mark {
+  stroke: #191919;
+  stroke-width: 4px;
+  paint-order: stroke;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  font-size: 0.875rem;
+}
+
+.bot-1 {
+  --bot: #338ced;
+}
+
+.bot-2 {
+  --bot: #e76624;
+}
+
+.bot-3 {
+  --bot: #00a888;
+}
+
+.bot-4 {
+  --bot: #d28e05;
+}
+
+.bot-5 {
+  --bot: #e24d8b;
+}
+
+.bot-6 {
+  --bot: #0aac23;
+}
+
+.bot-7 {
+  --bot: #9887ef;
+}
+
+.bot-8 {
+  --bot: #eb6263;
+}

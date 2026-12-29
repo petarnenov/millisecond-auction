@@ -3,7 +3,7 @@
 Verified from repository files on 2026-12-29. The repository holds `INTENT.md`, this delivery package, the auction
 engine, the bot runner with its protocol and a building skeleton of the rest: a Gradle build with four Java modules and
 one npm project; the API has a PostgreSQL schema, the operations of strategies and practice matches and the live event
-stream. No CI workflow or
+stream, and the frontend shows a live or finished match in a plain 2D view. No CI workflow or
 container file exists. Everything marked "planned" is a proposal of `INTENT.md`, not a working fact. The first run that
 adds a component replaces the matching planned row or `TODO(target)` with the verified fact and its source file.
 
@@ -21,7 +21,7 @@ adds a component replaces the matching planned row or `TODO(target)` with the ve
 | API            | `api/`        | `.api`       | Micronaut service: strategies, matches, tournaments, leaderboard, event log, WebSocket streaming      | runner adapter, house bots, house match command, strategy and match operations and live event stream built; tournaments and leaderboard planned |
 | Runner protocol | `runner-protocol/` | `.runnerprotocol` | strategy contract types and the messages between the API and the bot runner                  | built    |
 | Bot runner     | `bot-runner/` | `.botrunner` | separate process that executes strategies; no network, no secrets, no database, CPU and memory limits | process built, container limits planned |
-| React app      | `frontend/`   | none         | editor, live arena, replay; one reducer turns events into scene state                                 | skeleton |
+| React app      | `frontend/`   | none         | editor, live arena, replay; one reducer turns events into scene state                                 | event reducer, event feed and plain 2D view built |
 | PostgreSQL     | `api/src/main/resources/db/migration/` | none | behind the API only                                                                      | schema of strategies, matches and events built; the server is supplied from outside |
 
 - Dependencies between modules: `api` depends on `engine` and `runner-protocol`, `bot-runner` on `runner-protocol`. No
@@ -72,6 +72,7 @@ These commands are verified. Run them from the repository root.
 | Performance check, match | `./gradlew :engine:performanceTest`            | none                                       |
 | Performance check, live events | `./gradlew :api:performanceTest`, needs Docker | none                                 |
 | Run the API             | `./gradlew :api:run`, with the three `DATABASE_*` variables set | none                        |
+| Run the app             | none                                            | `npm run dev --prefix frontend`, needs the running API |
 | House match             | `./gradlew -q :api:playHouseMatch --args="<seed> <credits>/<instructions>"` | none           |
 
 `./gradlew build` needs a running Docker since issue #7: the API tests start one PostgreSQL container per test JVM. Without
@@ -299,6 +300,39 @@ stored log.
   - The Origin header is not checked: a web page that knows the ID of a match can read its stream from a local API.
   - The 5 minutes of the framework are kept, without a heartbeat.
   - The text of Netty for 1009 and 1002 reaches the client.
+
+## Live view
+
+The frontend shows one match in a plain 2D view: who is winning, standings, credits and clearing price per round, jobs, and
+the bids of every round. Its sources in `frontend/src`:
+
+| Directory  | Responsibility |
+| ---------- | -------------- |
+| `match/`   | event types and parser, the scene with its pure reducer `applyEvent`, standings and leaders; no React, no network |
+| `api/`     | the only calls of `fetch` and `WebSocket` |
+| `feed/`    | `MatchFeed` delivers every event once and in order to the reducer; `useMatch` gives its state to React |
+| `opening/` | decides which match the page shows |
+| `view/`    | components that draw the scene and the state of the feed, and nothing else |
+
+- Live and replay use the same path: a running match comes from the WebSocket, a finished one from
+  `GET /api/matches/{id}/events`, and both give their lines to the same parser and reducer.
+- After a lost connection or a gap the feed reads the status again and continues from the first missing sequence number. It
+  waits 500 ms, doubled up to 5 seconds, and starts again at 500 ms after an accepted event. It drops repeated events.
+- A line that is no event of the match, or an event that does not fit the scene, ends the feed with a fixed text.
+- `?match={id}` in the address selects the match. Without it the page starts a match of the house bots and writes its ID into
+  the address.
+- `npm run dev --prefix frontend` serves the app and passes `/api` and `/ws` on to `http://localhost:8080`. The app uses
+  relative addresses, so whatever serves the built app has to serve the API from the same origin.
+- The events of a match arrive as fast as the API plays it, within about two seconds for a default match.
+- Provisional choices of issue #10, pending a decision of the user:
+  - Each visit without `?match=` stores one match and takes a place in the queue.
+  - The opening match has no thinking fee, so it does not show that thinking costs money.
+  - Bots are named by their seat, "Bot 1"; the names of the house bots are not shown.
+  - The live view does not pace the events.
+  - An unknown match, a void match and a confirmed result are final; a lost connection or a failed request of the feed is
+    retried without a limit.
+  - A winner is named only after the API confirmed the result.
+  - One table holds all rounds, the newest first, without a round selector.
 
 ## House bots and the house match
 
