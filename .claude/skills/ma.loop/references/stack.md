@@ -502,7 +502,7 @@ winning, standings, credits and clearing price per round, jobs, and the bids of 
   a tournament, and a width of 390 pixels.
 - Provisional choices of issue #16, pending a decision of the user:
   - D1: pages are chosen by the address, without a router; every page links to the editor and the leaderboard.
-  - D2: a version is submitted on the editor page: the saved version against 1 to 4 house bots. Strategies of others and older
+  - D2: a version is submitted on the editor page: the saved version against 1 to 5 house bots. Strategies of others and older
     versions cannot be chosen.
   - D3: a tournament started from the page has no thinking fee, and the page says so.
   - D4: the schedule shows "Waiting or playing" with "Watch live" while a match is `RUNNING`, because the API does not tell a
@@ -518,10 +518,10 @@ winning, standings, credits and clearing price per round, jobs, and the bids of 
 
 ## House bots and the house match
 
-- `HouseBot` in `.api.domain.strategy` names the four house bots; their sources are `strategies/house/*.js` in the
+- `HouseBot` in `.api.domain.strategy` names the five house bots; their sources are `strategies/house/*.js` in the
   resources of the API. `strategies/sample.js` is the sample of INTENT §5; the editor holds a copy of it, and
   `sampleStrategy.test.ts` fails when the two differ.
-- `playHouseMatch` seats Greedy, Sniper, Miser and Chaos on seats 1 to 4, plays 500 rounds on 4 cores through
+- `playHouseMatch` seats Greedy, Sniper, Miser, Chaos and Broker on seats 1 to 5, plays 500 rounds on 4 cores through
   `RunnerDecisionPort`, so with `StrategyLimits.DEFAULT`, and prints the event log to standard output. The match ID is
   derived from the seed. The task is not part of `check`.
 - The second argument is the thinking fee: `1/50`, for example, means 1 credit per started 50 statements. It has no

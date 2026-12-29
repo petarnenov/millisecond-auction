@@ -179,7 +179,8 @@ client asks for the first sequence number it is missing.
 
 **First version**
 
-- Auction engine with the rules above and four house bots: Greedy, Sniper, Miser and Chaos.
+- Auction engine with the rules above and five house bots: Greedy, Sniper, Miser, Chaos and
+  Broker.
 - Strategy editor, validation and practice matches.
 - Isolated bot runner.
 - Live 3D arena with bid, win, loss, overheat and bankruptcy effects.

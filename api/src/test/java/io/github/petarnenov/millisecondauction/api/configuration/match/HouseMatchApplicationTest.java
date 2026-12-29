@@ -57,11 +57,11 @@ class HouseMatchApplicationTest {
     assertEquals(
         IntStream.rangeClosed(1, lines.size()).mapToObj(Integer::toString).toList(),
         events.stream().map(List::getFirst).toList());
-    assertTrue(lines.getFirst().contains("\"bots\":4,\"cores\":4,\"rounds\":500,"));
+    assertTrue(lines.getFirst().contains("\"bots\":5,\"cores\":4,\"rounds\":500,"));
     assertEquals(List.of("500", "MATCH_ENDED"), events.getLast().subList(1, 3));
     assertEquals(500, count(events, "CLEARING_PRICE_SET"));
     assertEquals(0, count(events, "DECISION_FAILED"));
-    assertEquals(Set.of("1", "2", "3", "4"), seatsThatBid(lines));
+    assertEquals(Set.of("1", "2", "3", "4", "5"), seatsThatBid(lines));
     assertFalse(run.runners().isEmpty(), "no runner process was seen");
     assertTrue(run.runners().stream().noneMatch(ProcessHandle::isAlive), "a runner is alive");
     assertEquals(List.of(), command.runtimeLeftOvers());

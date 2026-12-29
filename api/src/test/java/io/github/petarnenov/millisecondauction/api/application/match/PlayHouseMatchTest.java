@@ -40,7 +40,7 @@ class PlayHouseMatchTest {
       };
 
   @Test
-  void seatsTheFourHouseBotsOnOnePortInTheirOrder() {
+  void seatsTheHouseBotsOnOnePortInTheirOrder() {
     play();
 
     assertEquals(
@@ -49,7 +49,8 @@ class PlayHouseMatchTest {
                 new BotId(1), HouseBot.GREEDY.source(),
                 new BotId(2), HouseBot.SNIPER.source(),
                 new BotId(3), HouseBot.MISER.source(),
-                new BotId(4), HouseBot.CHAOS.source())),
+                new BotId(4), HouseBot.CHAOS.source(),
+                new BotId(5), HouseBot.BROKER.source())),
         openedPorts);
   }
 
@@ -65,7 +66,7 @@ class PlayHouseMatchTest {
     assertEquals(
         List.of(
             new EventPayload.MatchStarted(
-                EngineVersion.CURRENT, new MatchFormat(4, 4, 500, 10), 1_000, 1)),
+                EngineVersion.CURRENT, new MatchFormat(5, 4, 500, 10), 1_000, 1)),
         started);
   }
 
