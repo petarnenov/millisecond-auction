@@ -1,15 +1,20 @@
 import { ArenaPanel } from '../arena/ArenaPanel';
 import { useMatch } from '../feed/useMatch';
 import type { Scene } from '../match/scene';
+import { usePlayback } from '../replay/usePlayback';
 import { Headline } from './Headline';
 import { JobsTable } from './JobsTable';
 import { LineChart, type Point, type Series } from './LineChart';
+import { RoundInspector } from './RoundInspector';
 import { RoundsTable } from './RoundsTable';
 import { StandingsTable } from './StandingsTable';
+import { TimelineBar } from './TimelineBar';
 import './view.css';
 
 export function MatchView({ matchId }: { readonly matchId: string }) {
-  const { scene, state, codeHashes } = useMatch(matchId);
+  const { timeline, state, codeHashes } = useMatch(matchId);
+  const clock = usePlayback(timeline);
+  const scene = timeline.newest;
   const { format, bots } = scene;
 
   return (
@@ -18,9 +23,19 @@ export function MatchView({ matchId }: { readonly matchId: string }) {
       {format && (
         <>
           <div className="overview">
-            <ArenaPanel scene={scene} codeHashes={codeHashes} />
+            <ArenaPanel
+              timeline={timeline}
+              clock={clock}
+              codeHashes={codeHashes}
+            />
             <StandingsTable bots={bots} />
           </div>
+          <TimelineBar
+            timeline={timeline}
+            rounds={format.rounds}
+            clock={clock}
+          />
+          <RoundInspector timeline={timeline} clock={clock} />
           <div className="charts">
             <LineChart
               name="Credits per round"

@@ -5,6 +5,8 @@ export const MAX_BOTS = 8;
 export interface MatchFormat {
   readonly rounds: number;
   readonly startingCredits: number;
+  readonly cores: number;
+  readonly reservePrice: number;
 }
 
 export interface Bot {
@@ -138,13 +140,14 @@ function startMatch(scene: Scene, event: EventOf<'MATCH_STARTED'>): Scene {
   if (scene.format || event.bots < 1 || event.bots > MAX_BOTS) {
     throw new UnfitEventError();
   }
-  const { rounds, startingCredits } = event;
+  const { rounds, startingCredits, cores, reservePrice } = event;
   const bots = Array.from({ length: event.bots }, (_, index) => ({
     seat: index + 1,
     credits: startingCredits,
     bankrupt: false,
   }));
-  return { ...scene, format: { rounds, startingCredits }, bots };
+  const format = { rounds, startingCredits, cores, reservePrice };
+  return { ...scene, format, bots };
 }
 
 function enterRound(scene: Scene, round: number): Scene {

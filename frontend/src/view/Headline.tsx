@@ -5,10 +5,12 @@ import { botName } from '../bot/BotMark';
 
 const LOST = 'The connection was lost. Trying again.';
 
-export function Headline({
-  scene,
-  state,
-}: Pick<FeedSnapshot, 'scene' | 'state'>) {
+interface Props {
+  readonly scene: Scene;
+  readonly state: FeedSnapshot['state'];
+}
+
+export function Headline({ scene, state }: Props) {
   return (
     <section className="headline" aria-label="Summary">
       <p className="statement">{statement(scene, state)}</p>

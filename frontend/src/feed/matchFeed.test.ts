@@ -3,6 +3,7 @@ import type { Answer, MatchReport, MatchStatus } from '../api/matchApi';
 import type { SocketListener } from '../api/matchSocket';
 import { parseEvent, type MatchEvent } from '../match/matchEvent';
 import { applyEvent, emptyScene } from '../match/scene';
+import { appendEvent, emptyTimeline } from '../match/timeline';
 import { MatchFeed, type MatchSources } from './matchFeed';
 
 const MATCH_ID = '00000000-0000-0000-0000-000000000001';
@@ -35,13 +36,22 @@ const LINES = [
   JSON.stringify({ match: MATCH_ID, sequence: index + 1, ...body }),
 );
 
-function sceneOf(lines: readonly string[]) {
-  return lines
-    .map((line) => parseEvent(line, MATCH_ID) as MatchEvent)
+const eventsOf = (lines: readonly string[]) =>
+  lines.map((line) => parseEvent(line, MATCH_ID) as MatchEvent);
+
+function timelineOf(lines: readonly string[]) {
+  return eventsOf(lines).reduce(appendEvent, emptyTimeline());
+}
+
+/** Without the timeline: the plain reducer over the events up to a round, by their round field. */
+function sceneAfterRound(round: number) {
+  return eventsOf(LINES)
+    .filter((event) => event.round <= round)
     .reduce(applyEvent, emptyScene());
 }
 
-const SCENE = sceneOf(LINES);
+const TIMELINE = timelineOf(LINES);
+const ENTRIES = [0, 1, 2].map(sceneAfterRound);
 const CODE_HASHES = ['1'.repeat(64), '2'.repeat(64)];
 
 const report = (status: MatchStatus): Answer<MatchReport> => ({
@@ -120,7 +130,7 @@ afterEach(() => {
 describe('choice of the source', () => {
   test('starts connecting with an empty scene', () => {
     expect(feed.snapshot()).toEqual({
-      scene: emptyScene(),
+      timeline: emptyTimeline(),
       state: 'connecting',
       codeHashes: [],
     });
@@ -149,7 +159,7 @@ describe('choice of the source', () => {
     await start();
 
     expect(feed.snapshot()).toEqual({
-      scene: SCENE,
+      timeline: TIMELINE,
       state: 'complete',
       codeHashes: CODE_HASHES,
     });
@@ -209,7 +219,7 @@ describe('choice of the source', () => {
 
     expect(sources.readStatus).toHaveBeenCalledTimes(2);
     expect(feed.snapshot()).toEqual({
-      scene: SCENE,
+      timeline: TIMELINE,
       state: 'complete',
       codeHashes: CODE_HASHES,
     });
@@ -221,22 +231,37 @@ describe('choice of the source', () => {
     await start();
     sources.send(LINES);
 
-    expect(feed.snapshot().scene).toEqual(SCENE);
+    expect(feed.snapshot().timeline).toEqual(TIMELINE);
   });
 });
 
-test('the socket and the events read give the same scene', async () => {
+test('the socket and the events read give the same timeline, and each entry is the scene after that round', async () => {
   await start();
   sources.send(LINES);
-  const live = feed.snapshot().scene;
+  const live = feed.snapshot().timeline;
   const replayed = new MatchFeed(MATCH_ID, sources);
   sources.readStatus.mockResolvedValue(report('FINISHED'));
   sources.readEvents.mockResolvedValue(log(LINES));
   replayed.start();
   await flush();
 
-  expect(replayed.snapshot().scene).toEqual(live);
-  expect(live).toEqual(SCENE);
+  expect(replayed.snapshot().timeline).toEqual(live);
+  expect(live.closed).toEqual(ENTRIES);
+  expect(live.closed.at(-1)?.winners).toEqual([1]);
+});
+
+test('a reconnect in the middle of a round leaves the same entries', async () => {
+  await start();
+  sources.send(LINES.slice(0, 6));
+  const beforeTheDrop = feed.snapshot().timeline.closed;
+  sources.socket().listener.onEnd('lost');
+  await wait(500);
+
+  sources.send(LINES);
+
+  expect(beforeTheDrop).toEqual(ENTRIES.slice(0, 1));
+  expect(feed.snapshot().timeline.closed[0]).toBe(beforeTheDrop[0]);
+  expect(feed.snapshot().timeline.closed).toEqual(ENTRIES);
 });
 
 test('tells its listeners each change until they leave', async () => {
@@ -258,7 +283,7 @@ describe('resume', () => {
 
     sources.socket().listener.onEnd('lost');
     expect(state()).toBe('lost');
-    expect(feed.snapshot().scene).toEqual(sceneOf(LINES.slice(0, 6)));
+    expect(feed.snapshot().timeline).toEqual(timelineOf(LINES.slice(0, 6)));
     await wait(500);
     sources.socket().listener.onOpen();
     sources.send(LINES.slice(6));
@@ -266,7 +291,7 @@ describe('resume', () => {
 
     expect(sequences()).toEqual([1, 7]);
     expect(feed.snapshot()).toEqual({
-      scene: SCENE,
+      timeline: TIMELINE,
       state: 'complete',
       codeHashes: CODE_HASHES,
     });
@@ -278,7 +303,7 @@ describe('resume', () => {
     sources.send(LINES.slice(0, 6));
     sources.send(LINES);
 
-    expect(feed.snapshot().scene).toEqual(SCENE);
+    expect(feed.snapshot().timeline).toEqual(TIMELINE);
     expect(sources.socket().closed).toBe(false);
   });
 
@@ -290,11 +315,11 @@ describe('resume', () => {
 
     expect(sources.socket().closed).toBe(true);
     expect(state()).toBe('lost');
-    expect(feed.snapshot().scene).toEqual(sceneOf(LINES.slice(0, 3)));
+    expect(feed.snapshot().timeline).toEqual(timelineOf(LINES.slice(0, 3)));
     await wait(500);
     sources.send(LINES.slice(3));
     expect(sequences()).toEqual([1, 4]);
-    expect(feed.snapshot().scene).toEqual(SCENE);
+    expect(feed.snapshot().timeline).toEqual(TIMELINE);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -310,7 +335,7 @@ describe('resume', () => {
     expect(sources.readEvents.mock.calls[0]?.[1]).toBe(7);
     expect(sources.sockets).toHaveLength(1);
     expect(feed.snapshot()).toEqual({
-      scene: SCENE,
+      timeline: TIMELINE,
       state: 'complete',
       codeHashes: CODE_HASHES,
     });
@@ -329,7 +354,7 @@ describe('resume', () => {
 
     expect(sources.readEvents.mock.calls[1]?.[1]).toBe(4);
     expect(feed.snapshot()).toEqual({
-      scene: SCENE,
+      timeline: TIMELINE,
       state: 'complete',
       codeHashes: CODE_HASHES,
     });
@@ -380,7 +405,7 @@ describe('closed sources', () => {
       closed.listener.onLine(LINES[0] ?? '');
 
       expect(feed.snapshot()).toEqual({
-        scene: emptyScene(),
+        timeline: emptyTimeline(),
         state: 'lost',
         codeHashes: CODE_HASHES,
       });
@@ -413,7 +438,7 @@ describe('closed sources', () => {
     sources.socket().listener.onEnd('lost');
 
     expect(sources.socket().closed).toBe(true);
-    expect(feed.snapshot().scene).toEqual(emptyScene());
+    expect(feed.snapshot().timeline).toEqual(emptyTimeline());
     expect(listener).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -459,7 +484,7 @@ describe('closed sources', () => {
 
       expect(sources.readEvents.mock.calls[0]?.[2].aborted).toBe(true);
       expect(feed.snapshot()).toEqual({
-        scene: emptyScene(),
+        timeline: emptyTimeline(),
         state: 'connecting',
         codeHashes: CODE_HASHES,
       });
@@ -484,7 +509,7 @@ describe('unreadable events', () => {
 
     expect(state()).toBe('unreadable');
     expect(sources.socket().closed).toBe(true);
-    expect(feed.snapshot().scene).toEqual(sceneOf([first]));
+    expect(feed.snapshot().timeline).toEqual(timelineOf([first]));
     expect(vi.getTimerCount()).toBe(0);
   });
 

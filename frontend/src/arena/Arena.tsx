@@ -1,12 +1,14 @@
 import { Canvas } from '@react-three/fiber';
 import { useMemo, useRef, useState } from 'react';
 import type { Scene } from '../match/scene';
+import { closedRoundCount, type Timeline } from '../match/timeline';
+import type { PlaybackClock } from '../replay/PlaybackClock';
+import { usePosition } from '../replay/usePlayback';
 import { Bloom } from './Bloom';
 import { BotGlyph } from './BotGlyph';
 import { Core } from './Core';
 import { bankruptciesOf } from './model/effects';
 import { CAMERA_FOV } from './model/layout';
-import { closedRoundCount, standingAt } from './model/playback';
 import { QUALITY_SETTINGS, type QualityLevel } from './model/quality';
 import { Orbit } from './Orbit';
 import { readPalette } from './palette';
@@ -18,29 +20,28 @@ import type { Show, Stage } from './stage';
 import { useReducedMotion } from './useReducedMotion';
 
 export interface ArenaProps {
-  readonly scene: Scene;
+  readonly timeline: Timeline;
+  readonly clock: PlaybackClock;
   /** By seat, the first seat first. */
   readonly codeHashes: readonly string[];
 }
 
 const BACKGROUND = '#05060a';
 
-export function Arena({ scene, codeHashes }: ArenaProps) {
-  const show = useShow(scene);
-  const [shown, setShown] = useState<number>();
+export function Arena({ timeline, clock, codeHashes }: ArenaProps) {
+  const scene = timeline.newest;
+  const show = useShow(timeline);
+  const { shownRound } = usePosition(clock, timeline);
+  const shownScene = timeline.closed[shownRound] ?? scene;
   const [quality, setQuality] = useState<QualityLevel>('full');
   const stageRef = useRef<Stage>({ time: 0, effects: [] });
   const labelsRef = useRef<(HTMLLIElement | null)[]>([]);
   const { bloom, particleShare, maxPixelRatio } = QUALITY_SETTINGS[quality];
-  const { rounds, startingCredits } = show.match;
-  const standings = scene.bots.map(({ seat }) =>
-    standingAt(rounds, shown, { seat, startingCredits }),
-  );
   const parts = { show, stageRef };
 
   return (
     <figure className="arena" aria-label="Arena" data-quality={quality}>
-      <figcaption>{captionOf(scene, shown)}</figcaption>
+      <figcaption>{captionOf(shownScene, shownRound)}</figcaption>
       <div className="arena-stage">
         <Canvas
           className="arena-canvas"
@@ -51,12 +52,7 @@ export function Arena({ scene, codeHashes }: ArenaProps) {
           camera={{ fov: CAMERA_FOV }}
         >
           <color attach="background" args={[BACKGROUND]} />
-          <Playback
-            {...parts}
-            ended={scene.winners !== null}
-            onShownRound={setShown}
-            onQuality={setQuality}
-          />
+          <Playback {...parts} clock={clock} onQuality={setQuality} />
           <Core {...parts} />
           <Orbit {...parts} />
           <Shockwaves {...parts} />
@@ -77,18 +73,18 @@ export function Arena({ scene, codeHashes }: ArenaProps) {
           <LabelAnchors {...parts} elementsRef={labelsRef} />
           {bloom && show.motion === 'full' && <Bloom />}
         </Canvas>
-        <SeatLabels standings={standings} elementsRef={labelsRef} />
+        <SeatLabels standings={shownScene.bots} elementsRef={labelsRef} />
       </div>
     </figure>
   );
 }
 
 /** What may be played of the scene: its closed rounds, in the colours and motion of the page. */
-function useShow(scene: Scene): Show {
+function useShow(timeline: Timeline): Show {
   const motion = useReducedMotion();
   const [colours] = useState(readPalette);
-  const closed = closedRoundCount(scene);
-  const { rounds, bots, format } = scene;
+  const closed = closedRoundCount(timeline);
+  const { rounds, bots, format } = timeline.newest;
   const startingCredits = format?.startingCredits ?? 0;
   const match = useMemo(
     () => ({ rounds: rounds.slice(0, closed), startingCredits }),
@@ -98,12 +94,9 @@ function useShow(scene: Scene): Show {
   return { match, bankruptcies, botCount: bots.length, colours, motion };
 }
 
-function captionOf(
-  { format, rounds }: Scene,
-  shown: number | undefined,
-): string {
-  // A round without any event has no record, so the number is not the index.
-  const record = shown === undefined ? undefined : rounds[shown];
+function captionOf({ format, rounds }: Scene, shownRound: number): string {
+  // A round without any event has no record, so the number is not the position.
+  const record = shownRound === 0 ? undefined : rounds.at(-1);
   if (!record || !format) return 'The arena waits for the first round.';
   return `The arena shows round ${String(record.round)} of ${String(format.rounds)}.`;
 }

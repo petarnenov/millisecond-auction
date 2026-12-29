@@ -1,11 +1,7 @@
 import { useEffect, useRef, type RefObject } from 'react';
+import type { PlaybackClock } from '../replay/PlaybackClock';
 import { effectsAt } from './model/effects';
 import { cameraPlacement } from './model/layout';
-import {
-  advancePlayhead,
-  playheadLimit,
-  shownRoundIndex,
-} from './model/playback';
 import {
   discardWindow,
   initialQuality,
@@ -18,20 +14,18 @@ import { useContextLoss } from './useContextLoss';
 
 interface PlaybackProps {
   readonly show: Show;
-  readonly ended: boolean;
+  readonly clock: PlaybackClock;
   readonly stageRef: RefObject<Stage>;
-  readonly onShownRound: (index: number | undefined) => void;
   readonly onQuality: (level: QualityLevel) => void;
 }
 
 // Looks a little below the core, to leave room for the labels under the front glyphs.
 const LOOK_AT_HEIGHT = -0.4;
 
-/** Moves the playhead, points the camera and watches the frame rate, before anything is drawn. */
+/** Stages the effects at the time of the clock, points the camera and watches the frame rate, before anything is drawn. */
 export function Playback(props: PlaybackProps) {
-  const { show, ended, stageRef, onShownRound, onQuality } = props;
+  const { show, clock, stageRef, onQuality } = props;
   const aspectRef = useRef(0);
-  const shownRef = useRef<number>(undefined);
   const qualityRef = useRef(initialQuality());
   const hiddenRef = useRef(false);
   useContextLoss();
@@ -56,22 +50,11 @@ export function Playback(props: PlaybackProps) {
       camera.updateMatrixWorld();
     }
 
-    const closed = show.match.rounds.length;
-    const time = advancePlayhead(
-      stageRef.current.time,
-      delta,
-      playheadLimit(closed, ended),
-    );
+    const time = clock.time();
     stageRef.current = {
       time,
       effects: effectsAt(show.match, time, show.motion),
     };
-
-    const shown = shownRoundIndex(time, closed);
-    if (shown !== shownRef.current) {
-      shownRef.current = shown;
-      onShownRound(shown);
-    }
 
     const before = qualityRef.current;
     qualityRef.current = hiddenRef.current

@@ -1,8 +1,7 @@
 import type { Bid, RoundRecord } from '../../match/scene';
 import type { Motion } from './layout';
-import { ROUND_SECONDS } from './playback';
+import { RESOLVE_SECONDS, ROUND_SECONDS } from '../../replay/playhead';
 
-export const RESOLVE_SECONDS = 0.25;
 export const MAX_DRAWN_BIDS = 128;
 
 export type EffectKind =

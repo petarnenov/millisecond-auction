@@ -4,13 +4,17 @@ import {
   Children,
   isValidElement,
   useEffect,
+  useMemo,
   useRef,
   type ComponentType,
   type PropsWithChildren,
 } from 'react';
 import { PerspectiveCamera } from 'three';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { emptyScene, type RoundRecord, type Scene } from '../match/scene';
+import type { MatchEvent } from '../match/matchEvent';
+import { appendEvent, emptyTimeline, type Timeline } from '../match/timeline';
+import { PlaybackClock } from '../replay/PlaybackClock';
+import { usePlayback } from '../replay/usePlayback';
 import { ArenaPanel } from './ArenaPanel';
 import { LabelAnchors } from './SeatLabels';
 import { Playback } from './Playback';
@@ -68,36 +72,67 @@ const CANNOT_SHOW =
 const WAITS = 'The arena waits for the first round.';
 const CODE_HASHES = ['1'.repeat(64), '2'.repeat(64)];
 
-const record = (
-  round: number,
-  credits: readonly number[],
-  bankruptcies: readonly number[] = [],
-): RoundRecord => ({
+const MATCH_ID = '00000000-0000-0000-0000-000000000001';
+
+type WithoutHeader<E> = E extends unknown
+  ? Omit<E, 'match' | 'sequence'>
+  : never;
+
+type Body = WithoutHeader<MatchEvent>;
+
+const timelineOf = (bodies: readonly Body[]): Timeline =>
+  bodies
+    .map((body, index) => ({ match: MATCH_ID, sequence: index + 1, ...body }))
+    .reduce(appendEvent, emptyTimeline());
+
+const started: Body = {
+  type: 'MATCH_STARTED',
+  round: 0,
+  engineVersion: 1,
+  bots: 2,
+  cores: 4,
+  rounds: 10,
+  virtualMillisPerSlice: 10,
+  startingCredits: 100,
+  reservePrice: 1,
+};
+
+const charged = (round: number, bot: number, fee: number): Body => ({
+  type: 'THINKING_FEE_CHARGED',
   round,
-  clearingPrice: null,
-  bids: [],
-  failures: [],
-  fees: [],
-  bankruptcies,
-  credits,
+  bot,
+  fee,
 });
 
-/** A running match: bot 2 goes bankrupt in round 1, and round 2 is still open. */
-const RUNNING: Scene = {
-  ...emptyScene(),
-  format: { rounds: 10, startingCredits: 100 },
-  round: 2,
-  bots: [
-    { seat: 1, credits: 80, bankrupt: false },
-    { seat: 2, credits: 0, bankrupt: true },
-  ],
-  rounds: [record(1, [90, 0], [2]), record(2, [80, 0])],
-};
+const cleared = (round: number): Body => ({
+  type: 'CLEARING_PRICE_SET',
+  round,
+  price: 1,
+});
+
+/** Bot 2 goes bankrupt in round 1. */
+const ROUND_1: readonly Body[] = [
+  started,
+  charged(1, 1, 10),
+  charged(1, 2, 100),
+  { type: 'BOT_BANKRUPT', round: 1, bot: 2 },
+];
+
+/** A running match: round 2 is still open. */
+const RUNNING = [...ROUND_1, charged(2, 1, 10)];
+const ENDED: readonly Body[] = [
+  ...RUNNING,
+  { type: 'MATCH_ENDED', round: 2, winners: [1] },
+];
 
 let reducedMotion = false;
 const motionListeners = new Set<() => void>();
 let canvas: HTMLCanvasElement;
 let camera: PerspectiveCamera;
+let pageClock: PlaybackClock;
+let millis = 0;
+let lastFrame = 0;
+const clockFrames = new Map<number, () => void>();
 
 function setReducedMotion(reduced: boolean): void {
   act(() => {
@@ -108,10 +143,16 @@ function setReducedMotion(reduced: boolean): void {
   });
 }
 
-/** Frames of the fake frame loop, all of the same length in seconds. */
+/** Frames of the clock and of the fake frame loop, all of the same length in seconds. */
 function play(frames: number, delta = 0.1): void {
   for (let index = 0; index < frames; index += 1) {
     act(() => {
+      millis += delta * 1000;
+      const due = [...clockFrames.values()];
+      clockFrames.clear();
+      due.forEach((callback) => {
+        callback();
+      });
       fiber.frames.forEach((frame) => {
         frame.run(delta);
       });
@@ -119,9 +160,19 @@ function play(frames: number, delta = 0.1): void {
   }
 }
 
-const panel = (scene: Scene = RUNNING) => (
-  <ArenaPanel scene={scene} codeHashes={CODE_HASHES} />
-);
+/** The panel on the clock of a page, as the match view wires them. */
+function Page({ log }: { readonly log: readonly Body[] }) {
+  const timeline = useMemo(() => timelineOf(log), [log]);
+  const clock = usePlayback(timeline);
+  useEffect(() => {
+    pageClock = clock;
+  }, [clock]);
+  return (
+    <ArenaPanel timeline={timeline} clock={clock} codeHashes={CODE_HASHES} />
+  );
+}
+
+const panel = (log: readonly Body[] = RUNNING) => <Page log={log} />;
 
 async function openArena() {
   const view = render(panel());
@@ -137,6 +188,16 @@ const firstLabelPlace = () =>
   screen.getAllByRole('listitem')[0]?.style.transform;
 
 beforeEach(() => {
+  millis = 0;
+  clockFrames.clear();
+  vi.spyOn(performance, 'now').mockImplementation(() => millis);
+  vi.stubGlobal('requestAnimationFrame', (callback: () => void) => {
+    clockFrames.set(++lastFrame, callback);
+    return lastFrame;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (frame: number) => {
+    clockFrames.delete(frame);
+  });
   fiber.realCanvas = false;
   fiber.frames.clear();
   canvas = document.createElement('canvas');
@@ -167,7 +228,8 @@ afterEach(() => {
 
 describe('labels and caption', () => {
   test('waits for the first round with the starting credits', async () => {
-    await openArena();
+    render(panel([started, charged(1, 1, 10)]));
+    await screen.findByRole('figure', { name: 'Arena' });
 
     expect(caption()).toBe(WAITS);
     expect(labels()).toEqual(['Bot 1100 credits', 'Bot 2100 credits']);
@@ -185,9 +247,12 @@ describe('labels and caption', () => {
   test('waits while the match runs, then goes on with the next round', async () => {
     const view = await openArena();
     play(30);
-    const rounds = [1, 2, 3, 4, 5, 6].map((round) => record(round, [90, 0]));
+    const sixRounds = [
+      ...ROUND_1,
+      ...[2, 3, 4, 5, 6].map((round) => cleared(round)),
+    ];
 
-    view.rerender(panel({ ...RUNNING, rounds }));
+    view.rerender(panel(sixRounds));
     play(1);
 
     expect(caption()).toBe('The arena shows round 2 of 10.');
@@ -197,11 +262,26 @@ describe('labels and caption', () => {
     const view = await openArena();
     play(30);
 
-    view.rerender(panel({ ...RUNNING, winners: [1] }));
+    view.rerender(panel(ENDED));
     play(30);
 
     expect(caption()).toBe('The arena shows round 2 of 10.');
     expect(labels()).toEqual(['Bot 180 credits', 'Bot 2bankrupt']);
+  });
+
+  test('follows the clock back to an earlier round', async () => {
+    const view = await openArena();
+    view.rerender(panel(ENDED));
+    play(12);
+    expect(caption()).toBe('The arena shows round 2 of 10.');
+
+    act(() => {
+      pageClock.seek(1);
+    });
+    play(30);
+
+    expect(caption()).toBe('The arena shows round 1 of 10.');
+    expect(labels()).toEqual(['Bot 190 credits', 'Bot 2bankrupt']);
   });
 });
 
@@ -231,7 +311,7 @@ describe('quality', () => {
 test('follows reduced motion while the page is open', async () => {
   // The playhead of a running match waits, so the bots of an ended one are watched.
   const view = await openArena();
-  view.rerender(panel({ ...RUNNING, winners: [1] }));
+  view.rerender(panel(ENDED));
   const moves = () => {
     play(1);
     const before = firstLabelPlace();
@@ -271,7 +351,13 @@ describe('when the arena cannot be shown', () => {
     });
     const fresh = await import('./ArenaPanel');
 
-    render(<fresh.ArenaPanel scene={RUNNING} codeHashes={CODE_HASHES} />);
+    render(
+      <fresh.ArenaPanel
+        timeline={timelineOf(RUNNING)}
+        clock={new PlaybackClock()}
+        codeHashes={CODE_HASHES}
+      />,
+    );
 
     await expectOnlyThePlainText(raw);
     vi.doUnmock('./Arena');

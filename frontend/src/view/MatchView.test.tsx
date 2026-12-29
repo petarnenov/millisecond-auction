@@ -1,8 +1,28 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
-import { act, Profiler } from 'react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
+import { act, Profiler, StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { DecisionFailure, MatchEvent } from '../match/matchEvent';
+import type * as HeadlineModule from './Headline';
 import { MatchView } from './MatchView';
+
+/** The headline is drawn whenever the view renders again, so it counts the renders of the view. */
+const headline = vi.hoisted(() => ({ renders: 0 }));
+
+vi.mock('./Headline', async (importOriginal) => {
+  const real = await importOriginal<typeof HeadlineModule>();
+  return {
+    Headline: (props: Parameters<typeof real.Headline>[0]) => {
+      headline.renders += 1;
+      return real.Headline(props);
+    },
+  };
+});
 
 const MATCH_ID = '00000000-0000-0000-0000-000000000001';
 const CODE_HASHES = ['1'.repeat(64), '2'.repeat(64)];
@@ -161,7 +181,7 @@ const statusRoute =
       JSON.stringify({ matchId: MATCH_ID, status, codeHashes: CODE_HASHES }),
     );
 
-/** Replaces fetch, WebSocket, the animation frames and the timers. */
+/** Replaces fetch, WebSocket, the animation frames, the time of them and the timers. */
 function fakeBrowser() {
   vi.useFakeTimers();
   const sockets: FakeSocket[] = [];
@@ -169,6 +189,8 @@ function fakeBrowser() {
   const frames = new Map<number, () => void>();
   let lastFrame = 0;
   const api = { route: statusRoute('RUNNING') };
+  let millis = 0;
+  vi.spyOn(performance, 'now').mockImplementation(() => millis);
 
   vi.stubGlobal(
     'WebSocket',
@@ -201,7 +223,7 @@ function fakeBrowser() {
     act(async () => {
       await vi.advanceTimersByTimeAsync(millis);
     });
-  const paint = async () => {
+  const runFrames = () => {
     act(() => {
       const due = [...frames.values()];
       frames.clear();
@@ -209,7 +231,17 @@ function fakeBrowser() {
         callback();
       });
     });
+  };
+  const paint = async () => {
+    runFrames();
     await settle();
+  };
+  /** Lets so much time pass, in frames of a tenth of a second. */
+  const playFor = (seconds: number) => {
+    for (let frame = 0; frame < Math.round(seconds * 10); frame += 1) {
+      millis += 100;
+      runFrames();
+    }
   };
 
   return {
@@ -220,6 +252,7 @@ function fakeBrowser() {
     socket,
     settle,
     paint,
+    playFor,
     async open() {
       act(() => socket().onopen?.());
       await paint();
@@ -256,6 +289,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 async function show() {
@@ -808,5 +842,162 @@ describe('raw error texts', () => {
 
     expect(page()).not.toContain('PSQLException');
     expect(says('The events of this match cannot be read.')).toBe(true);
+  });
+});
+
+describe('replay', () => {
+  const HIDDEN_ARENA =
+    'The 3D arena cannot be shown here. The tables show the whole match.';
+
+  const slider = () =>
+    screen.getByRole<HTMLInputElement>('slider', { name: 'Round' });
+  const pressed = (name: string) =>
+    screen.getByRole('button', { name }).getAttribute('aria-pressed') ===
+    'true';
+  const press = (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name }));
+  };
+  const choose = (round: number) => {
+    fireEvent.change(slider(), { target: { value: String(round) } });
+  };
+  const inspector = () =>
+    screen.getByRole('region', { name: 'Round inspector' }).textContent;
+
+  function serveFinishedMatch(): void {
+    browser.api.route = ({ url }) =>
+      url.includes('/events')
+        ? new Response(LINES.join('\n') + '\n')
+        : statusRoute('FINISHED')({ url, signal: undefined });
+  }
+
+  async function showFinishedMatch() {
+    serveFinishedMatch();
+    const view = await show();
+    await browser.settle();
+    await browser.paint();
+    return view;
+  }
+
+  /** Round 1 of a running match is closed, round 2 is open. */
+  const LIVE: readonly Body[] = [started(), charged(1, 2, 5), charged(2, 2, 5)];
+
+  async function nextRoundArrives() {
+    const lines = toLines([...LIVE, charged(3, 2, 5)]);
+    await browser.send(lines.slice(LIVE.length));
+  }
+
+  test('keeps the timeline and the inspector when the arena cannot be shown', async () => {
+    // jsdom answers no media query and has no WebGL, so the arena fails here.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await showFinishedMatch();
+    await act(() => vi.dynamicImportSettled());
+
+    press('Pause');
+
+    expect(screen.getByText(HIDDEN_ARENA)).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Timeline' })).toBeTruthy();
+    expect(inspector()).toContain('Round 1.');
+  });
+
+  test('plays a finished match by itself and stops after the last round', async () => {
+    await showFinishedMatch();
+
+    browser.playFor(2.3);
+    expect(slider().value).toBe('2');
+    expect(pressed('Forward')).toBe(true);
+
+    browser.playFor(0.4);
+    expect(pressed('Pause')).toBe(true);
+    expect(inspector()).toContain('Round 2.');
+    expect(browser.frames.size).toBe(0);
+  });
+
+  test('offers no round beyond the last closed one of a running match', async () => {
+    await showMatch(LIVE);
+
+    choose(5);
+
+    expect(slider().value).toBe('1');
+    expect(inspector()).toContain('Round 1.');
+  });
+
+  test('offers a round that closes while the playback is paused', async () => {
+    await showMatch(LIVE);
+    press('Pause');
+
+    await nextRoundArrives();
+    expect(slider().value).toBe('1');
+    choose(2);
+
+    expect(slider().value).toBe('2');
+    expect(inspector()).toContain('Round 2.');
+  });
+
+  test('waits at the newest closed round and plays on when the next one closes', async () => {
+    await showMatch(LIVE);
+    browser.playFor(2);
+    expect(slider().value).toBe('1');
+    expect(browser.frames.size).toBe(0);
+
+    await nextRoundArrives();
+    browser.playFor(0.5);
+
+    expect(slider().value).toBe('2');
+    expect(pressed('Forward')).toBe(true);
+  });
+
+  test('stays on its round when paused at the live edge and the next one closes', async () => {
+    await showMatch(LIVE);
+    browser.playFor(2);
+    press('Pause');
+
+    await nextRoundArrives();
+
+    expect(slider().value).toBe('1');
+    expect(inspector()).toContain('Round 1.');
+  });
+
+  test('draws nothing again while the playhead moves inside a round', async () => {
+    await showFinishedMatch();
+    browser.playFor(0.1);
+    const drawn = commits;
+
+    browser.playFor(0.3);
+
+    expect(commits).toBe(drawn);
+  });
+
+  test('does not draw the view again when the playhead reaches the next round', async () => {
+    await showFinishedMatch();
+    const drawn = headline.renders;
+
+    browser.playFor(0.8);
+
+    expect(slider().value).toBe('2');
+    expect(headline.renders).toBe(drawn);
+  });
+
+  test('plays under the strict mode of React', async () => {
+    serveFinishedMatch();
+    render(
+      <StrictMode>
+        <MatchView matchId={MATCH_ID} />
+      </StrictMode>,
+    );
+    await browser.settle();
+    await browser.paint();
+
+    browser.playFor(0.8);
+
+    expect(slider().value).toBe('2');
+  });
+
+  test('asks for no further frame once the page is left', async () => {
+    const view = await showFinishedMatch();
+    expect(browser.frames.size).toBe(1);
+
+    view.unmount();
+
+    expect(browser.frames.size).toBe(0);
   });
 });

@@ -169,7 +169,7 @@ test('a match start gives the format and solvent bots with equal credits', () =>
 
   expect(scene).toEqual({
     ...emptyScene(),
-    format: { rounds: 500, startingCredits: 1000 },
+    format: { rounds: 500, startingCredits: 1000, cores: 4, reservePrice: 1 },
     bots: [1, 2, 3].map((seat) => ({ seat, credits: 1000, bankrupt: false })),
   });
 });

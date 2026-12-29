@@ -1,9 +1,18 @@
 import { describe, expect, test } from 'vitest';
 import { effectsAt, type Effect } from '../arena/model/effects';
-import { closedRoundCount, ROUND_SECONDS } from '../arena/model/playback';
+import { ROUND_SECONDS } from '../replay/playhead';
 import { parseEvent, type MatchEvent } from './matchEvent';
-import { applyEvent, emptyScene, type RoundRecord, type Scene } from './scene';
+import { applyEvent, emptyScene, type RoundRecord } from './scene';
 import { leaders, standings } from './standings';
+import { markersOf } from './markers';
+import { botRoundsOf } from './roundView';
+import {
+  appendEvent,
+  closedRoundCount,
+  emptyTimeline,
+  type Timeline,
+} from './timeline';
+import { clearingOf, judgedBids } from './verdict';
 
 /**
  * The first lines of the log of the engine for
@@ -140,11 +149,17 @@ function totals(lines: readonly string[]) {
   });
 }
 
-function replay(lines: readonly string[]) {
+function eventsOf(lines: readonly string[]): MatchEvent[] {
   const events = lines.map((line) => parseEvent(line, MATCH_ID));
   expect(events).not.toContain(undefined);
-  return (events as MatchEvent[]).reduce(applyEvent, emptyScene());
+  return events as MatchEvent[];
 }
+
+const replay = (lines: readonly string[]) =>
+  eventsOf(lines).reduce(applyEvent, emptyScene());
+
+const timelineOf = (lines: readonly string[]): Timeline =>
+  eventsOf(lines).reduce(appendEvent, emptyTimeline());
 
 describe('the start of a house match', () => {
   const lines = HOUSE_MATCH.split('\n').filter((line) => line !== '');
@@ -189,8 +204,8 @@ describe('the arena over the house match', () => {
   /** Long enough after the last round for every effect to end. */
   const TAIL_SECONDS = 3;
 
-  const played = (scene: Scene) =>
-    scene.rounds.slice(0, closedRoundCount(scene));
+  const played = (timeline: Timeline) =>
+    timeline.newest.rounds.slice(0, closedRoundCount(timeline));
 
   const causeOf = ({
     kind,
@@ -220,7 +235,7 @@ describe('the arena over the house match', () => {
 
   /** The causes of every effect seen at any sampled time of the playback. */
   function causesSeen(log: readonly string[]): string[] {
-    const rounds = played(replay(log));
+    const rounds = played(timelineOf(log));
     const match = { rounds, startingCredits: 1000 };
     const seconds = rounds.length * ROUND_SECONDS + TAIL_SECONDS;
     const seen = new Set<string>();
@@ -234,7 +249,7 @@ describe('the arena over the house match', () => {
   }
 
   test('shows exactly one effect for each cause of its closed rounds', () => {
-    const rounds = played(replay(lines));
+    const rounds = played(timelineOf(lines));
     const expected = causesIn(rounds).toSorted();
 
     expect(new Set(expected.map((cause) => cause.split(' ')[0]))).toEqual(
@@ -284,5 +299,200 @@ describe('the arena over the house match', () => {
         (cause) => !cause.startsWith('heat'),
       ),
     ).toEqual([]);
+  });
+});
+
+/** The six closed rounds of the log; its seventh is still open. */
+const CLOSED_ROUNDS = [1, 2, 3, 4, 5, 6];
+
+describe('the timeline of the house match', () => {
+  const lines = HOUSE_MATCH.split('\n').filter((line) => line !== '');
+
+  /** Without the timeline: the plain reducer over the events up to a round, by their round field. */
+  const sceneAfterRound = (round: number) =>
+    eventsOf(lines)
+      .filter((event) => event.round <= round)
+      .reduce(applyEvent, emptyScene());
+
+  test('has the start of the match and one entry for each closed round', () => {
+    const { closed, newest } = timelineOf(lines);
+
+    expect(closed).toEqual([0, ...CLOSED_ROUNDS].map(sceneAfterRound));
+    expect(newest).toEqual(sceneAfterRound(7));
+  });
+
+  test('keeps every earlier entry as later lines arrive one by one', () => {
+    let timeline = emptyTimeline();
+    for (const event of eventsOf(lines)) {
+      const before = timeline.closed;
+      timeline = appendEvent(timeline, event);
+
+      expect(timeline.closed.length).toBeGreaterThanOrEqual(before.length);
+      before.forEach((entry, round) => {
+        expect(timeline.closed[round]).toBe(entry);
+      });
+    }
+  });
+
+  interface LogLine {
+    readonly type: string;
+    readonly round: number;
+    readonly bot: number;
+    readonly job: number;
+    readonly size: number;
+    readonly deadline: number;
+    readonly reward: number;
+    readonly price: number;
+    readonly paid: number;
+    readonly fee: number;
+  }
+
+  const log = lines.map((line) => JSON.parse(line) as LogLine);
+  const inRound = (round: number, type: string) =>
+    log.filter((line) => line.round === round && line.type === type);
+
+  /** What a bot got in a round, added up from the log without the reducer. */
+  function askedOf(seat: number, round: number) {
+    const earlier = log.filter(
+      (line) => line.round < round && line.bot === seat,
+    );
+    const credits = earlier.reduce(
+      (sum, line) =>
+        sum +
+        (line.type === 'JOB_COMPLETED' ? line.reward : 0) -
+        (line.type === 'BID_WON' ? line.paid : 0) -
+        (line.type === 'THINKING_FEE_CHARGED' ? line.fee : 0),
+      1000,
+    );
+    const ofJob = (type: string, job: number) =>
+      earlier.filter((line) => line.type === type && line.job === job).length;
+    const jobs = log
+      .filter((line) => line.type === 'JOB_ARRIVED' && line.round <= round)
+      .filter(
+        ({ job }) =>
+          ofJob('JOB_COMPLETED', job) + ofJob('DEADLINE_MISSED', job) === 0,
+      )
+      .map(({ job, size, deadline, reward }) => ({
+        id: job,
+        slicesLeft: size - ofJob('BID_WON', job),
+        deadline,
+        reward,
+      }));
+    const lastClearingPrice =
+      inRound(round - 1, 'CLEARING_PRICE_SET')[0]?.price ?? null;
+    return { credits, lastClearingPrice, jobs };
+  }
+
+  test.each(CLOSED_ROUNDS)(
+    'shows what every bot saw and answered in round %i',
+    (round) => {
+      const { closed } = timelineOf(lines);
+      const [before, after] = [closed[round - 1], closed[round]];
+      if (!before || !after) throw new Error('the round is not closed');
+
+      for (const bot of botRoundsOf(before, after)) {
+        const gone = log.some(
+          (line) =>
+            line.type === 'BOT_BANKRUPT' &&
+            line.bot === bot.seat &&
+            line.round < round,
+        );
+        const bids = inRound(round, 'BID_SUBMITTED').filter(
+          (line) => line.bot === bot.seat,
+        ).length;
+
+        expect(bot.creditsAfter).toBe(askedOf(bot.seat, round + 1).credits);
+        expect(bot).toMatchObject(
+          gone
+            ? { kind: 'bankrupt' }
+            : {
+                kind: 'asked',
+                input: askedOf(bot.seat, round),
+                answer:
+                  bids === 0
+                    ? { kind: 'noBid' }
+                    : { kind: 'bids', count: bids },
+              },
+        );
+      }
+    },
+  );
+
+  test.each(CLOSED_ROUNDS)(
+    'judges every bid of round %i with the price of the log',
+    (round) => {
+      const record = timelineOf(lines).closed[round]?.rounds.at(-1);
+      const format = replay(lines).format;
+      if (!record || !format) throw new Error('the round is not closed');
+      const price = inRound(round, 'CLEARING_PRICE_SET')[0]?.price;
+
+      const judged = judgedBids(record, format);
+
+      expect(judged).toHaveLength(inRound(round, 'BID_SUBMITTED').length);
+      expect(clearingOf(record, format)?.price).toBe(price);
+      expect(judged.filter(({ verdict }) => 'paid' in verdict)).toHaveLength(
+        inRound(round, 'BID_WON').length,
+      );
+      for (const { bid, verdict } of judged) {
+        if ('paid' in verdict) expect(verdict.paid).toBe(price);
+        else expect(bid.price).toBeLessThanOrEqual(price ?? NaN);
+      }
+    },
+  );
+
+  test.each<[number, readonly string[], string]>([
+    [1, ['won', 'won', 'won', 'won', 'outbid'], 'losingBid'],
+    [2, ['wonFreeCore'], 'reservePrice'],
+    [3, ['won', 'won', 'won', 'won', 'outbid'], 'losingBid'],
+  ])('explains the bids of round %i', (round, kinds, setBy) => {
+    const record = timelineOf(lines).closed[round]?.rounds.at(-1);
+    const format = replay(lines).format;
+    if (!record || !format) throw new Error('the round is not closed');
+
+    expect(
+      judgedBids(record, format).map(({ verdict }) => verdict.kind),
+    ).toEqual(kinds);
+    expect(clearingOf(record, format)?.setBy).toBe(setBy);
+  });
+
+  test('marks the two bankruptcies and no close auction', () => {
+    const markers = markersOf(timelineOf(lines).closed);
+
+    expect(markers.filter(({ kind }) => kind !== 'leadChange')).toEqual([
+      { kind: 'bankruptcy', round: 4, seat: 4 },
+      { kind: 'bankruptcy', round: 5, seat: 1 },
+    ]);
+  });
+
+  test('marks no lead change, as no other bot ever leads alone in its log', () => {
+    let leader: number | undefined;
+    const expected = CLOSED_ROUNDS.flatMap((round) => {
+      const solvent = [1, 2, 3, 4]
+        .filter(
+          (seat) =>
+            !log.some(
+              (line) =>
+                line.type === 'BOT_BANKRUPT' &&
+                line.bot === seat &&
+                line.round <= round,
+            ),
+        )
+        .map((seat) => ({ seat, credits: askedOf(seat, round + 1).credits }));
+      const most = Math.max(...solvent.map(({ credits }) => credits));
+      const [first, second] = solvent.filter(({ credits }) => credits === most);
+      if (!first || second) return [];
+      const previous = leader;
+      leader = first.seat;
+      return previous === undefined || previous === leader
+        ? []
+        : [{ kind: 'leadChange', round, leader, previous }];
+    });
+
+    expect(expected).toEqual([]);
+    expect(
+      markersOf(timelineOf(lines).closed).filter(
+        ({ kind }) => kind === 'leadChange',
+      ),
+    ).toEqual(expected);
   });
 });
