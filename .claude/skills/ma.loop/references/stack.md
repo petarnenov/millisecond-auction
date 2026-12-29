@@ -2,9 +2,9 @@
 
 Verified from repository files on 2026-12-29. The repository holds `INTENT.md`, this delivery package, the auction
 engine, the bot runner with its protocol and a building skeleton of the rest: a Gradle build with four Java modules and
-one npm project. No CI workflow, container file or database exists. Everything marked "planned" is a proposal of
-`INTENT.md`, not a working fact. The first run that adds a component replaces the matching planned row or `TODO(target)`
-with the verified fact and its source file.
+one npm project; the API has a PostgreSQL schema and its first operations. No CI workflow or container file exists.
+Everything marked "planned" is a proposal of `INTENT.md`, not a working fact. The first run that adds a component replaces
+the matching planned row or `TODO(target)` with the verified fact and its source file.
 
 ## Repository and architecture
 
@@ -17,11 +17,11 @@ with the verified fact and its source file.
 | Component      | Directory     | Package      | Role                                                                                                  | Status   |
 | -------------- | ------------- | ------------ | ----------------------------------------------------------------------------------------------------- | -------- |
 | Auction engine | `engine/`     | `.engine`    | pure Java module without Micronaut: rounds, clearing price, fees, seeded ties, event log, standings   | built    |
-| API            | `api/`        | `.api`       | Micronaut service: strategies, matches, tournaments, leaderboard, event log, WebSocket streaming      | runner adapter, house bots and house match command built, the rest skeleton |
+| API            | `api/`        | `.api`       | Micronaut service: strategies, matches, tournaments, leaderboard, event log, WebSocket streaming      | runner adapter, house bots, house match command and strategy operations built; matches, tournaments, leaderboard and streaming planned |
 | Runner protocol | `runner-protocol/` | `.runnerprotocol` | strategy contract types and the messages between the API and the bot runner                  | built    |
 | Bot runner     | `bot-runner/` | `.botrunner` | separate process that executes strategies; no network, no secrets, no database, CPU and memory limits | process built, container limits planned |
 | React app      | `frontend/`   | none         | editor, live arena, replay; one reducer turns events into scene state                                 | skeleton |
-| PostgreSQL     | TODO(target)  | none         | behind the API only                                                                                   | planned  |
+| PostgreSQL     | `api/src/main/resources/db/migration/` | none | behind the API only                                                                      | schema of strategies built; the server is supplied from outside |
 
 - Dependencies between modules: `api` depends on `engine` and `runner-protocol`, `bot-runner` on `runner-protocol`. No
   module depends on `bot-runner`; the API tests and the house match command start its installed distribution as a
@@ -36,9 +36,12 @@ with the verified fact and its source file.
 | Java               | Gradle toolchain; the JDK on `PATH` has the same major version               | 25, `gradle/libs.versions.toml` |
 | Java build tool    | Gradle wrapper, Kotlin DSL                                                   | 9.9.4, `gradle/wrapper/gradle-wrapper.properties` |
 | Backend            | Micronaut with Netty, Micronaut Serialization, Logback                       | platform 5.2.11, Gradle plugin 5.1.0, `gradle/libs.versions.toml` |
-| Backend, planned   | Micronaut Data, Flyway, WebSocket, Micrometer                                | TODO(target)       |
+| Database access    | Micronaut Data JDBC, Hikari, Flyway, PostgreSQL driver                       | 5.2.5, 7.2.1, 8.1.1 (Flyway 12.11.0) and 42.7.13, all from the platform |
+| Metrics            | Micrometer, Micronaut management                                             | 6.1.2 and 5.2.30, from the platform |
+| Backend, planned   | WebSocket                                                                    | TODO(target)       |
 | Java format        | Spotless with google-java-format; ktlint for the Gradle scripts              | 8.12.0, 2.0.0 and 1.8.0, `gradle/libs.versions.toml` |
 | Java tests         | JUnit, Micronaut Test                                                        | 6.1.3 in `gradle/libs.versions.toml`; Micronaut Test from the platform |
+| Database tests     | Testcontainers with `postgres:17.12-alpine3.25`                              | 2.0.5, from the platform; the image in `TestDatabase` |
 | Strategy execution | GraalJS on the GraalVM polyglot API, community edition, bot runner only      | 25.0.5.1, `gradle/libs.versions.toml` |
 | JS package manager | npm with `package-lock.json`                                                 | the npm of the Node.js in use |
 | Node.js            | runs the frontend tools; npm refuses to install with another                        | `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0`, `frontend/package.json` |
@@ -66,7 +69,11 @@ These commands are verified. Run them from the repository root.
 | Typecheck               | `./gradlew testClasses`                         | `npm run typecheck --prefix frontend`      |
 | Unit tests              | `./gradlew test`                                | `npm run test --prefix frontend`           |
 | Performance check       | `./gradlew :engine:performanceTest`             | none                                       |
+| Run the API             | `./gradlew :api:run`, with the three `DATABASE_*` variables set | none                        |
 | House match             | `./gradlew -q :api:playHouseMatch --args="<seed> <credits>/<instructions>"` | none           |
+
+`./gradlew build` needs a running Docker since issue #7: the API tests start one PostgreSQL container per test JVM. Without
+Docker they fail; they are not skipped.
 
 `./gradlew build` includes the format check, lint, engine purity and tests, but not the performance check, which prints the
 time of a default match and fails above 2 seconds. `npm run verify` runs the format check, lint,
@@ -78,7 +85,7 @@ typecheck, tests and the production build.
 | Pre-flight              | `sh .claude/skills/ma.loop/scripts/ma-node.sh preflight.mjs --module all --host <host>` |
 | Render agent adapters   | `node .claude/skills/ma.loop/scripts/render-agents.mjs` (`--check` for drift) |
 
-TODO(target): integration, end-to-end and run commands. A run that adds a build manifest also records its commands,
+TODO(target): end-to-end command. A run that adds a build manifest also records its commands,
 versions and path here, registers it in the `PROJECTS` table of `scripts/preflight.mjs` (pre-flight reports `stale` until
 then) and checks that `.claude/hooks/path-guard.py` accepts its commands.
 
@@ -124,17 +131,18 @@ From INTENT §9 unless noted:
 
 ## Contracts
 
-- Planned REST and WebSocket operations: the table of INTENT §8.
+- Planned REST and WebSocket operations: the table of INTENT §8. The strategy operations exist, see "Strategies and database".
 - Strategy contract: INTENT §5, as Java types in `.runnerprotocol.strategy`.
-- Runner protocol, version 1, written by `RequestCodec` and `ResponseCodec` in `.runnerprotocol.message`: one connection to
+- Runner protocol, version 2, written by `RequestCodec` and `ResponseCodec` in `.runnerprotocol.message`: one connection to
   a Unix domain socket carries one request and one response. Numbers are big-endian; a text is its length in UTF-16 units
   as an int, then the units; an optional amount is a boolean, then the long when present.
   - Request: version byte; limits (statements and allocated bytes as longs; call depth, source, `bids` and `memory` length
     as ints); source text; round (int), credits (long), cores (int); job count, then id, remaining and deadline (ints) and
     reward (long) per job; optional last clearing price; memory text.
   - Response: version byte; kind byte. Kind 1, decided: bid count, then job (int) and price (long) per bid; memory text;
-    executed statements (long). Kind 2, failed: reason byte (1 `INVALID_OUTPUT`, 2 `EXCEPTION`, 3 `LIMIT_EXCEEDED`);
-    executed statements (long).
+    executed statements (long). Kind 2, failed: reason byte (1 `INVALID_OUTPUT`, 2 `EXCEPTION`, 3 `LIMIT_EXCEEDED`,
+    4 `SYNTAX_ERROR`, 5 `MISSING_DECIDE`); executed statements (long). The engine sees 4 and 5 as `EXCEPTION`, so they never
+    show in an event log.
   - Both readers check every length and count; a request holds at most 100,000 jobs. A request that is
     malformed or has a limit above `StrategyLimits.DEFAULT` gets no response: the runner closes the connection.
 - `RunnerDecisionPort` in `.api.adapter.out.runner` is the decision port of one match and keeps the memory of its bots. A
@@ -143,7 +151,8 @@ From INTENT §9 unless noted:
   2^53 - 1 throws the same exception before the runner is asked.
 - Strategy sandbox, `StrategySandbox` in `.botrunner.sandbox`: `decide` runs one call in a fresh script context without
   host access, clock or randomness and returns `Decided` or `Failed` with the number of executed statements. `Failed` has a
-  reason only, never an error text: `INVALID_OUTPUT`, `EXCEPTION` or `LIMIT_EXCEEDED`.
+  reason only, never an error text: `INVALID_OUTPUT`, `EXCEPTION`, `LIMIT_EXCEEDED`, `SYNTAX_ERROR` (the parse before the run
+  failed; a `SyntaxError` of running code is an `EXCEPTION`) or `MISSING_DECIDE`.
 - Limits of one call (`StrategyLimits.DEFAULT`): 100,000 statements, 256 MB allocated memory, call depth 1,000, source of
   65,536 characters, `bids` of 16,384 and `memory` of 4,096 characters as JSON text. Inside the language a string over
   65,536 characters or a typed array over 1,000,000 elements is a RangeError that the strategy can catch.
@@ -184,6 +193,38 @@ From INTENT §9 unless noted:
 - A change to the auction rules or to event content raises `EngineVersion.CURRENT`.
 - The log names no strategy version. The match record of issue #8 has to keep the version of every seat (INTENT §6, bot
   identity).
+
+## Strategies and database
+
+| Operation | Answer |
+| --------- | ------ |
+| `POST /api/strategies` `{name, code}` | 201 `{strategyId, versionId, versionNumber}`; every save adds a version |
+| `POST /api/strategies/validate` `{code}` | 200 `{valid, rounds, problem: {code, round}}`, `problem` only when invalid; nothing is stored |
+| `GET /api/strategies` | 200, the latest version of every strategy: `strategyId`, `name`, `origin` (`HOUSE` or `PLAYER`), `versionId`, `versionNumber`; never code |
+| `GET /metrics` | meters of HTTP, JVM and connection pool; every other management endpoint is off |
+
+- Errors have the body `{code, message}` with a fixed text: 400 `INVALID_REQUEST`, 404 `NOT_FOUND`, 409 `HOUSE_STRATEGY`, 503
+  `VALIDATION_UNAVAILABLE` or `STORE_UNAVAILABLE`, 500 `INTERNAL_ERROR`, other statuses `REQUEST_REFUSED`. Causes go to the log.
+- Tables `strategies` and `strategy_versions` (`V1__strategies.sql`). A trigger rejects UPDATE, DELETE and TRUNCATE on
+  `strategy_versions`, for the owner of the table too, as long as nobody disables it.
+- Save accepts code that is not valid, up to 65,536 characters. Neither operation accepts NUL or an unpaired surrogate.
+- The API needs `DATABASE_URL` (JDBC), `DATABASE_USERNAME`, `DATABASE_PASSWORD` and `BOT_RUNNER_LIB` (the `lib` directory of the
+  installed runner; `:api:run` sets it). None has a default; a missing one stops the start and is named. Flyway migrates at
+  startup.
+- The runner gets none of these: its environment is empty and its libraries hold no database driver. It still runs as the
+  same operating system user as the API.
+- A store that cannot be reached is answered after up to 30 seconds, the default connection timeout of the pool.
+- The API and the runner have to be installed together, because the protocol version has to match.
+- Provisional choices of issue #7, pending a decision of the user:
+  - The runner names a syntax error and a missing `decide` as reasons of their own.
+  - `GET /api/strategies`, which INTENT §8 does not list, makes the house bots selectable.
+  - House bots are stored as strategy versions at startup; a changed house bot gets a new version.
+  - The name identifies a strategy, and the name of a house bot is refused. Names differ in upper and lower case.
+  - A validation plays 5 rounds against Greedy: 4 cores, 1,000 credits, reserve price 1, a job every round, size 2-6, slack
+    2-8, reward 5-20 per slice, seed 1, no thinking fee. It stops at the first failed round. A strategy that goes bankrupt
+    is valid, with fewer rounds. One validation runs at a time.
+  - A validation without a result, the safety stop included, is 503 and never a judgment of the strategy.
+  - The new dependencies, and Docker as a condition of `./gradlew build`.
 
 ## House bots and the house match
 

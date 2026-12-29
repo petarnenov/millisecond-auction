@@ -23,6 +23,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class ResponseCodecTest {
 
+  private static final int VERSION = 2;
   private static final int DECIDED = 1;
   private static final int FAILED = 2;
   private static final StrategyLimits LIMITS = new StrategyLimits(100, 1, 1, 1, 3, 8);
@@ -39,7 +40,9 @@ class ResponseCodecTest {
         new StrategyResult.Decided(extremes, loneSurrogate, 100),
         new StrategyResult.Failed(StrategyFailure.INVALID_OUTPUT, 0),
         new StrategyResult.Failed(StrategyFailure.EXCEPTION, 1),
-        new StrategyResult.Failed(StrategyFailure.LIMIT_EXCEEDED, 100));
+        new StrategyResult.Failed(StrategyFailure.LIMIT_EXCEEDED, 100),
+        new StrategyResult.Failed(StrategyFailure.SYNTAX_ERROR, 0),
+        new StrategyResult.Failed(StrategyFailure.MISSING_DECIDE, 2));
   }
 
   @ParameterizedTest
@@ -49,11 +52,17 @@ class ResponseCodecTest {
   }
 
   @ParameterizedTest
-  @CsvSource({"INVALID_OUTPUT,1", "EXCEPTION,2", "LIMIT_EXCEEDED,3"})
+  @CsvSource({
+    "INVALID_OUTPUT,1",
+    "EXCEPTION,2",
+    "LIMIT_EXCEEDED,3",
+    "SYNTAX_ERROR,4",
+    "MISSING_DECIDE,5"
+  })
   void keepsTheWireNumberOfEveryReason(StrategyFailure reason, byte number) throws IOException {
     byte[] message = bytes(new StrategyResult.Failed(reason, 5));
 
-    assertArrayEquals(new byte[] {1, FAILED, number, 0, 0, 0, 0, 0, 0, 0, 5}, message);
+    assertArrayEquals(new byte[] {VERSION, FAILED, number, 0, 0, 0, 0, 0, 0, 0, 5}, message);
   }
 
   @Test
@@ -65,7 +74,7 @@ class ResponseCodecTest {
   }
 
   @ParameterizedTest
-  @ValueSource(ints = {0, 2})
+  @ValueSource(ints = {0, 1, 3})
   void refusesAnUnknownVersion(int version) throws IOException {
     byte[] message = bytes(new StrategyResult.Failed(StrategyFailure.EXCEPTION, 1));
     message[0] = (byte) version;
@@ -78,7 +87,7 @@ class ResponseCodecTest {
   void refusesAnUnknownKind(int kind) throws IOException {
     assertMalformed(
         MessageBytes.of(out -> {
-          out.writeByte(1);
+          out.writeByte(VERSION);
           out.writeByte(kind);
           out.writeByte(1);
           out.writeLong(1);
@@ -86,11 +95,11 @@ class ResponseCodecTest {
   }
 
   @ParameterizedTest
-  @ValueSource(ints = {0, 4, -1})
+  @ValueSource(ints = {0, 6, -1})
   void refusesAnUnknownReason(int reason) throws IOException {
     assertMalformed(
         MessageBytes.of(out -> {
-          out.writeByte(1);
+          out.writeByte(VERSION);
           out.writeByte(FAILED);
           out.writeByte(reason);
           out.writeLong(1);
@@ -102,7 +111,7 @@ class ResponseCodecTest {
   void refusesABidCountOutOfRange(int count) throws IOException {
     assertMalformed(
         MessageBytes.of(out -> {
-          out.writeByte(1);
+          out.writeByte(VERSION);
           out.writeByte(DECIDED);
           out.writeInt(count);
         }));
@@ -128,7 +137,7 @@ class ResponseCodecTest {
   void refusesAMemoryLengthOutOfRange(int length) throws IOException {
     assertMalformed(
         MessageBytes.of(out -> {
-          out.writeByte(1);
+          out.writeByte(VERSION);
           out.writeByte(DECIDED);
           out.writeInt(0);
           out.writeInt(length);
@@ -139,7 +148,7 @@ class ResponseCodecTest {
   void refusesANegativeStatementCount() throws IOException {
     assertMalformed(
         MessageBytes.of(out -> {
-          out.writeByte(1);
+          out.writeByte(VERSION);
           out.writeByte(FAILED);
           out.writeByte(1);
           out.writeLong(-1);

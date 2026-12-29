@@ -4,9 +4,10 @@ Read [INTENT.md](INTENT.md) first: it holds the purpose, the auction rules, the 
 file adds the worktree rule, how the `ma` delivery package works and the boundaries.
 
 The engine module plays a match and returns its event log. The bot runner executes strategies in a separate process, and
-the API holds the adapter that calls it, the house bots and a command that plays a match between them; otherwise the API
-and the frontend are building skeletons without product behavior. Everything else INTENT.md proposes is planned until a
-build file or source proves it; write `TODO(target)` instead of inventing a version, command or path.
+the API holds the adapter that calls it, the house bots, a command that plays a match between them and the operations that
+save, validate and list strategies in PostgreSQL. The rest of the API is planned, and the frontend is a building skeleton
+without product behavior. Everything else INTENT.md proposes is planned until a build file or source proves it; write
+`TODO(target)` instead of inventing a version, command or path.
 
 ## Worktree
 

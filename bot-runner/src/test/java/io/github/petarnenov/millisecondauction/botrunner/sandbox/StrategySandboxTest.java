@@ -8,9 +8,11 @@ import static io.github.petarnenov.millisecondauction.botrunner.sandbox.SandboxT
 import static io.github.petarnenov.millisecondauction.botrunner.sandbox.SandboxTestSupport.fixture;
 import static io.github.petarnenov.millisecondauction.botrunner.sandbox.SandboxTestSupport.input;
 import static io.github.petarnenov.millisecondauction.botrunner.sandbox.SandboxTestSupport.inputWithMemory;
+import static io.github.petarnenov.millisecondauction.botrunner.sandbox.SandboxTestSupport.stoppedWithTheWholeCharge;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -30,6 +32,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
+import org.graalvm.polyglot.Engine;
 import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -44,6 +47,7 @@ class StrategySandboxTest {
 
   private static final String SECRET = "distinctive-7f3a9c";
   private static final int MEMORY_LIMIT = StrategyLimits.DEFAULT.memoryLength();
+  private static final long SMALL_STACK_BYTES = 1L << 20;
   private static final Duration THREAD_END = Duration.ofSeconds(60);
 
   // A built-in that runs no statement and can be cancelled.
@@ -117,10 +121,44 @@ class StrategySandboxTest {
   @ParameterizedTest
   @ValueSource(
       strings = {
+        "export function decide( {",
+        "export function decide() { return ; ) }",
+        "let price = 1; let price = 2; export function decide() {}"
+      })
+  void reportsSourceThatCannotBeParsedAsASyntaxError(String code) throws InterruptedException {
+    assertFailure(SANDBOX, StrategyFailure.SYNTAX_ERROR, new StrategySource(code));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
         "export function other() {}",
         "export const decide = 1;",
         "function decide() {}",
-        "export function decide( {",
+        "export default function decide() {}"
+      })
+  void reportsAModuleWithoutAnExportedDecideFunction(String code) throws InterruptedException {
+    assertFailure(SANDBOX, StrategyFailure.MISSING_DECIDE, new StrategySource(code));
+  }
+
+  // A SyntaxError of running code is not one of the parser, even before any statement is counted.
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "throw new SyntaxError(); export function decide() {}",
+        "JSON.parse('{'); export function decide() {}",
+        "export function decide(input, x = JSON.parse('{')) {}",
+        "export function decide() { throw new SyntaxError(); }",
+        "export function decide() { eval('('); }"
+      })
+  void reportsASyntaxErrorThrownByRunningCodeAsAnException(String code)
+      throws InterruptedException {
+    assertFailure(SANDBOX, StrategyFailure.EXCEPTION, new StrategySource(code));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
         "throw new Error(); export function decide() {}",
         "export function decide() { throw new Error(); }",
         "export function decide() { throw new TypeError(); }",
@@ -139,13 +177,58 @@ class StrategySandboxTest {
         "export function decide() { return { get bids() { throw new Error('"
             + SECRET
             + "'); } }; }",
-        "export function decide( { " + SECRET
       })
   void leavesNoErrorTextInTheResult(String code) throws InterruptedException {
     var result = decide(SANDBOX, new StrategySource(code));
 
     assertFalse(result.toString().contains(SECRET), result.toString());
     assertFailure(SANDBOX, StrategyFailure.EXCEPTION, new StrategySource(code));
+  }
+
+  @Test
+  void leavesNoErrorTextInTheResultOfASyntaxError() throws InterruptedException {
+    var code = new StrategySource("export function decide( { " + SECRET);
+
+    var result = decide(SANDBOX, code);
+
+    assertFalse(result.toString().contains(SECRET), result.toString());
+    assertFailure(SANDBOX, StrategyFailure.SYNTAX_ERROR, code);
+  }
+
+  @Test
+  void decidesAStrategyWithDeeplyNestedParentheses() throws InterruptedException {
+    assertEquals(List.of(), decided(SANDBOX, deeplyNested()).bids());
+  }
+
+  // This nesting fits the stack of a call thread of the sandbox, so the test needs a smaller one.
+  @Test
+  void reportsAParserThatRanOutOfStackAsALimitAndNotAsASyntaxError() throws Exception {
+    try (var engine =
+        Engine.newBuilder("js").option("engine.WarnInterpreterOnly", "false").build()) {
+      var stopped = onASmallStack(engine, deeplyNested());
+      var next = onASmallStack(engine, decideBody("return { bids: [] };"));
+
+      assertEquals(stoppedWithTheWholeCharge(), stopped);
+      assertInstanceOf(StrategyResult.Decided.class, next);
+    }
+  }
+
+  private static StrategySource deeplyNested() {
+    int depth = 32_000;
+    return new StrategySource(
+        "export function decide() { return { bids: [] }; }\nconst x = "
+            + "(".repeat(depth)
+            + "1"
+            + ")".repeat(depth));
+  }
+
+  private static StrategyResult onASmallStack(Engine engine, StrategySource source)
+      throws InterruptedException, ExecutionException {
+    var limits = StrategyLimits.DEFAULT;
+    var call = new StrategyCall(engine, limits, new ExecutionMeter(limits));
+    var task = new FutureTask<>(() -> call.run(source, input()).result());
+    new Thread(null, task, "small-stack", SMALL_STACK_BYTES).start();
+    return task.get();
   }
 
   @Test

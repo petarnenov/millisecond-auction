@@ -102,10 +102,11 @@ class RequestCodecTest {
         () -> RequestCodec.read(MessageBytes.input(message), SMALL));
   }
 
-  @Test
-  void refusesAnUnknownVersion() throws IOException {
+  @ParameterizedTest
+  @ValueSource(ints = {1, 3})
+  void refusesAnUnknownVersion(int version) throws IOException {
     byte[] message = bytes(plain());
-    message[0] = 2;
+    message[0] = (byte) version;
 
     assertThrows(MalformedMessageException.class, () -> read(message));
   }

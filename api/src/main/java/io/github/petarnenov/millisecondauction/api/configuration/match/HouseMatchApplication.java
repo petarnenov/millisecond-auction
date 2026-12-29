@@ -5,8 +5,8 @@ import io.github.petarnenov.millisecondauction.api.adapter.out.runner.RunnerDeci
 import io.github.petarnenov.millisecondauction.api.adapter.out.runner.RunnerHost;
 import io.github.petarnenov.millisecondauction.api.adapter.out.runner.RunnerSettings;
 import io.github.petarnenov.millisecondauction.api.application.match.PlayHouseMatch;
+import io.github.petarnenov.millisecondauction.api.configuration.runner.InstalledRunner;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Objects;
 import org.slf4j.LoggerFactory;
 
@@ -50,23 +50,13 @@ public final class HouseMatchApplication {
   private static RunnerSettings runnerSettings() {
     Path errorOutput = pathProperty("houseMatch.logDirectory").resolve("runner-errors.log");
     return new RunnerSettings(
-        runnerCommand(pathProperty("botRunner.lib")),
+        new InstalledRunner(pathProperty("botRunner.lib")).command(),
         Path.of(System.getProperty("java.io.tmpdir")),
         RunnerSettings.DEFAULT_START_TIMEOUT,
         ProcessBuilder.Redirect.appendTo(errorOutput.toFile()));
   }
 
-  private static List<String> runnerCommand(Path libraries) {
-    return List.of(
-        Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-        "--enable-native-access=ALL-UNNAMED",
-        "--sun-misc-unsafe-memory-access=allow",
-        "-cp",
-        libraries + "/*",
-        "io.github.petarnenov.millisecondauction.botrunner.BotRunnerApplication");
-  }
-
-  // Absolute, because the runner starts in a directory of its own.
+  // Absolute, because the runner appends to a log there from a directory of its own.
   private static Path pathProperty(String name) {
     return Path.of(Objects.requireNonNull(System.getProperty(name), name)).toAbsolutePath();
   }

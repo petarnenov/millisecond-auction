@@ -20,6 +20,7 @@ One row per completed run. Numbers come from the run log, never from estimates.
 | 2026-12-28 | .claude/goal-runs/20261228T210330Z-4-sandbox.md | HIGH | ma.loop@2026-12-28.2 | 9 | 5 | 0 | 3 | 0 | 589252 reported by the agents | 65 min to the G2 request | 0 / 0 / 0 / 0 | 2 |
 | 2026-12-28 | .claude/goal-runs/20261228T222304Z-5-bot-runner.md | HIGH | ma.loop@2026-12-28.2 | 11 | 0 | 0 | 2 | 0 | 542477 reported by the agents | 65 min to the G2 request | 0 / 0 / 0 / 0 | 2 |
 | 2026-12-29 | .claude/goal-runs/20261228T233147Z-6-house-bots.md | MEDIUM | ma.loop@2026-12-28.2 | 7 | 0 | 0 | 1 | 0 | 523908 reported by the agents | 32 min to the G2 request | 0 / 0 / 0 / 0 | 1 |
+| 2026-12-29 | .claude/goal-runs/20261229T000941Z-7-api.md | HIGH | ma.loop@2026-12-28.2 | 10 | 0 | 0 | 2 | 0 | 592267 reported by the agents | 76 min to the G2 request | 0 / 0 / 0 / 0 | 2 |
 
 ## Lessons
 
