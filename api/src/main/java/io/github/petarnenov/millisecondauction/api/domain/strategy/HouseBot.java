@@ -14,7 +14,8 @@ public enum HouseBot {
   GREEDY("Greedy"),
   SNIPER("Sniper"),
   MISER("Miser"),
-  CHAOS("Chaos");
+  CHAOS("Chaos"),
+  BROKER("Broker");
 
   private final StrategyName displayName;
   private final String resource;

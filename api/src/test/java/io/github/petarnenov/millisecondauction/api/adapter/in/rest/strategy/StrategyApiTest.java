@@ -66,7 +66,7 @@ class StrategyApiTest {
             .map(entry -> entry.get("name") + " " + entry.get("versionNumber"))
             .toList();
 
-    assertEquals(List.of("Chaos 1", "Greedy 1", "Miser 1", "Sniper 1"), listed);
+    assertEquals(List.of("Broker 1", "Chaos 1", "Greedy 1", "Miser 1", "Sniper 1"), listed);
   }
 
   @Test
@@ -99,7 +99,7 @@ class StrategyApiTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"Greedy", "Sniper", "Miser", "Chaos"})
+  @ValueSource(strings = {"Greedy", "Sniper", "Miser", "Chaos", "Broker"})
   void refusesTheNameOfAHouseBotAndStoresNothing(String name) throws SQLException {
     var response = api.save(name, CODE);
 

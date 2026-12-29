@@ -32,7 +32,8 @@ class StartupTest {
       "SELECT s.name || ' ' || s.origin || ' ' || v.version_number FROM strategy_versions v"
           + " JOIN strategies s ON s.id = v.strategy_id ORDER BY s.name, v.version_number";
   private static final List<String> FIRST_VERSIONS =
-      List.of("Chaos HOUSE 1", "Greedy HOUSE 1", "Miser HOUSE 1", "Sniper HOUSE 1");
+      List.of(
+          "Broker HOUSE 1", "Chaos HOUSE 1", "Greedy HOUSE 1", "Miser HOUSE 1", "Sniper HOUSE 1");
 
   private final TestDatabase database = TestDatabase.create();
 
@@ -62,7 +63,7 @@ class StartupTest {
             + " WHERE s.name = 'Greedy' ORDER BY v.version_number";
     var shipped = HouseBot.GREEDY.source().code();
     assertEquals(List.of(shipped, "older code", shipped), database.column(greedy));
-    assertEquals(6, database.column(VERSIONS).size());
+    assertEquals(FIRST_VERSIONS.size() + 2, database.column(VERSIONS).size());
   }
 
   @Test
