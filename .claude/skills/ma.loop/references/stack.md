@@ -3,8 +3,8 @@
 Verified from repository files on 2026-12-29. The repository holds `INTENT.md`, this delivery package, the auction
 engine, the bot runner with its protocol and a building skeleton of the rest: a Gradle build with four Java modules and
 one npm project; the API has a PostgreSQL schema, the operations of strategies and practice matches and the live event
-stream, and the frontend shows a live or finished match in a plain 2D view and has a strategy editor. Docker Compose runs
-all of it locally. No CI workflow exists. Everything marked "planned" is a proposal of `INTENT.md`, not a working fact. The
+stream, and the frontend shows a live or finished match in a 3D arena and in plain tables and has a strategy editor. Docker
+Compose runs all of it locally. No CI workflow exists. Everything marked "planned" is a proposal of `INTENT.md`, not a working fact. The
 first run that adds a component replaces the matching planned row or `TODO(target)` with the verified fact and its source file.
 
 ## Repository and architecture
@@ -21,7 +21,7 @@ first run that adds a component replaces the matching planned row or `TODO(targe
 | API            | `api/`        | `.api`       | Micronaut service: strategies, matches, tournaments, leaderboard, event log, WebSocket streaming      | runner adapter, house bots, house match command, strategy and match operations and live event stream built; tournaments and leaderboard planned |
 | Runner protocol | `runner-protocol/` | `.runnerprotocol` | strategy contract types and the messages between the API and the bot runner                  | built    |
 | Bot runner     | `bot-runner/` | `.botrunner` | separate process that executes strategies; no network, no secrets, no database, CPU and memory limits | process and container with limits built |
-| React app      | `frontend/`   | none         | editor, live arena, replay; one reducer turns events into scene state                                 | event reducer, event feed, plain 2D view and strategy editor built |
+| React app      | `frontend/`   | none         | editor, live arena, replay; one reducer turns events into scene state                                 | event reducer, event feed, plain 2D view, 3D arena and strategy editor built |
 | PostgreSQL     | `api/src/main/resources/db/migration/` | none | behind the API only                                                                      | schema of strategies, matches and events built; the local run brings the server |
 
 - Dependencies between modules: `api` depends on `engine` and `runner-protocol`, `bot-runner` on `runner-protocol`. No
@@ -48,7 +48,7 @@ first run that adds a component replaces the matching planned row or `TODO(targe
 | Node.js            | runs the frontend tools; npm refuses to install with another                        | `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0`, `frontend/package.json` |
 | Frontend           | React, TypeScript, Vite                                                      | 19.3.1, 6.0.3 and 8.4.6, `frontend/package.json` |
 | Code editor        | Monaco Editor                                                                | 0.58.0, `frontend/package.json` |
-| Frontend, planned  | React Three Fiber, custom shaders                                            | TODO(target)       |
+| 3D arena           | three, `@react-three/fiber`, custom shaders                                  | 0.188.0 and 9.8.2, `frontend/package.json` |
 | Frontend checks    | Prettier, ESLint with typescript-eslint                                      | 3.10.3, 10.17.0 and 8.78.0, `frontend/package.json` |
 | Frontend tests     | Vitest, jsdom, Testing Library for React                                     | 5.1.2, 31.3.0 and 16.3.3, `frontend/package.json` |
 | Error tracking     | Arguslog: `java-sdk-micronaut` in the API, `@arguslog/sdk-react` in the frontend | 3.0.0, `gradle/libs.versions.toml`; 2.0.2, `frontend/package.json` |
@@ -246,7 +246,7 @@ From INTENT §9 unless noted:
 | Operation | Answer |
 | --------- | ------ |
 | `POST /api/matches` `{strategyVersionIds, seed, thinkingFee: {credits, instructions}}` | 201 `{matchId}` as soon as the match is stored; it is played afterwards |
-| `GET /api/matches/{id}` | 200 `{matchId, status, standings}`; `status` is `RUNNING`, `FINISHED` or `VOID`; `standings` only when `FINISHED`: `seat`, `strategyVersionId`, `credits`, `bankrupt` in the order of the engine |
+| `GET /api/matches/{id}` | 200 `{matchId, status, standings, codeHashes}`; `status` is `RUNNING`, `FINISHED` or `VOID`; `codeHashes` in every status: the SHA-256 of the UTF-8 code of each seat, 64 hex characters, the first seat first; `standings` only when `FINISHED`: `seat`, `strategyVersionId`, `credits`, `bankrupt` in the order of the engine |
 | `GET /api/matches/{id}/events?from={sequence}` | 200 `application/x-ndjson`, the lines of the event log from that sequence on; `from` is 1 when absent, and the answer is empty beyond the end; 409 unless `FINISHED` |
 
 - 2 to 8 version IDs, repeats allowed; the position is the seat. The seed lies within ±(2^53 - 1). `credits` is 0 to
@@ -313,8 +313,8 @@ stored log.
 
 ## Live view
 
-The frontend shows one match in a plain 2D view: who is winning, standings, credits and clearing price per round, jobs, and
-the bids of every round. Its sources in `frontend/src`:
+The frontend shows one match in a 3D arena, see "3D arena", and in a plain 2D view: who is winning, standings, credits and
+clearing price per round, jobs, and the bids of every round. Its sources in `frontend/src`:
 
 | Directory  | Responsibility |
 | ---------- | -------------- |
@@ -324,6 +324,8 @@ the bids of every round. Its sources in `frontend/src`:
 | `opening/` | the address, which match the page shows, and the defaults of a new match |
 | `editor/`  | the page that writes, validates and saves a strategy and starts a practice match |
 | `view/`    | components that draw the scene and the state of the feed, and nothing else |
+| `arena/`   | the 3D arena; `arena/model/` turns reduced rounds and a playhead time into effects, without React and three.js |
+| `bot/`     | the colour, mark and name of a seat, shared by `view/` and `arena/` |
 
 - Live and replay use the same path: a running match comes from the WebSocket, a finished one from
   `GET /api/matches/{id}/events`, and both give their lines to the same parser and reducer.
@@ -344,6 +346,45 @@ the bids of every round. Its sources in `frontend/src`:
     retried without a limit.
   - A winner is named only after the API confirmed the result.
   - One table holds all rounds, the newest first, without a round selector.
+
+## 3D arena
+
+- The arena draws only what the reducer holds: `effectsAt` makes every effect from one record of a closed round. A round is
+  closed once a later one exists or the match has ended.
+- It plays two rounds a second from round 1, about four minutes for a default match, while the tables show the newest state at
+  once. The caption names the shown round.
+- The times of the effects stand in one table, `EFFECT_TIMING`. Every effect that starts abruptly starts at the same moment
+  of a round, so at most three flashes fall into any second. A test samples the brightness and checks it; keep both when an
+  effect is added.
+- The glyph of a bot comes from the first 30 bits of its code hash. Any change of the code, a comment too, changes it.
+- The quality level is `full`, `reduced` or `low`, in this order fewer particles, fewer pixels and no bloom. Two seconds in a
+  row below 50 frames a second lower it by one; it never rises again. `data-quality` of the figure names it.
+- The arena is loaded on demand and has its own error boundary: without WebGL, a fixed text takes its place.
+- jsdom has no WebGL, so the tests cover `arena/model/` and the panel around the canvas; shaders and drawing are checked in a
+  browser.
+- Measured on 2026-12-29 on an Apple M5 Max (40 GPU cores, 64 GB, macOS 26.7.4, mains power) in Chrome 159, window 1728x880 at
+  2 device pixels per pixel, canvas 1232x1024, a finished match of 8 bots with thinking fees:
+
+  | Processor | Seconds | Frames per second | Median | 95th percentile | Longest frame | Quality |
+  | --------- | ------- | ----------------- | ------ | --------------- | ------------- | ------- |
+  | full speed | 75 | 120 | 8.3 ms | 9.9 ms | 10.4 ms | `full` throughout |
+  | 6 times slower, by the browser tools | 65 | 112 | 8.3 ms | 16.2 ms | 34.9 ms | `full` throughout |
+  | 20 times slower, by the browser tools | 65 | 41 | 24.5 ms | 40.3 ms | 67.6 ms | fell to `low` |
+
+  The slowdown applies to the processor only, not to the graphics unit. No slower laptop was measured.
+- Provisional choices of issue #13, pending a decision of the user:
+  - The arena plays at its own pace, two rounds a second, without a control. The headline can name the winner while the arena
+    is still in an early round.
+  - `GET /api/matches/{id}` answers `codeHashes`. They do not contain the code, but whoever has match IDs can see that seats
+    play the same code, also across matches, and can confirm an exact guess of the code. INTENT §14 leaves the privacy of
+    submitted strategies open.
+  - Overheating is drawn from `THINKING_FEE_CHARGED` only, so it never shows in the matches that the pages start, which have
+    no thinking fee.
+  - three, `@react-three/fiber` and, for development, `@types/three` as dependencies.
+  - The camera is fixed.
+  - With reduced motion the bots stand still, bids are dimmer and have no trail, a win tints the core slowly, a loss and a
+    bankrupt bot fade, and shockwaves, sparks, distortion and bloom are left out.
+  - At most 128 bids of a round are drawn, winners first, then the highest prices. The tables show all.
 
 ## Strategy editor
 

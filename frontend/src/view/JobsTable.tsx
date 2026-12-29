@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import type { Job, Progress, ProgressState } from '../match/scene';
-import { BotLabel } from './BotMark';
+import { BotLabel } from '../bot/BotMark';
 
 const STATE_TEXTS: Record<ProgressState, string> = {
   open: 'open',

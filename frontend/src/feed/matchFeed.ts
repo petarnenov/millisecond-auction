@@ -16,6 +16,8 @@ export type FeedState =
 export interface FeedSnapshot {
   readonly scene: Scene;
   readonly state: FeedState;
+  /** By seat, the first seat first. Empty until the first report. */
+  readonly codeHashes: readonly string[];
 }
 
 export interface MatchSources {
@@ -40,7 +42,7 @@ const STATE_OF_END: Record<Exclude<SocketEnd, 'lost'>, FeedState> = {
 };
 
 export function initialSnapshot(): FeedSnapshot {
-  return { scene: emptyScene(), state: 'connecting' };
+  return { scene: emptyScene(), state: 'connecting', codeHashes: [] };
 }
 
 // A call, so that the compiler does not take an earlier check for the current value.
@@ -100,6 +102,11 @@ export class MatchFeed {
         this.retry();
         return;
       case 'ok':
+        // No notice of its own: whatever the source publishes next carries the hashes along.
+        this.current = {
+          ...this.current,
+          codeHashes: answer.value.codeHashes,
+        };
         await this.follow(answer.value, signal);
     }
   }

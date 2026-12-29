@@ -1,11 +1,14 @@
 import type { FeedSnapshot } from '../feed/matchFeed';
 import { leaders } from '../match/standings';
 import type { Bot, Scene } from '../match/scene';
-import { botName } from './BotMark';
+import { botName } from '../bot/BotMark';
 
 const LOST = 'The connection was lost. Trying again.';
 
-export function Headline({ scene, state }: FeedSnapshot) {
+export function Headline({
+  scene,
+  state,
+}: Pick<FeedSnapshot, 'scene' | 'state'>) {
   return (
     <section className="headline" aria-label="Summary">
       <p className="statement">{statement(scene, state)}</p>

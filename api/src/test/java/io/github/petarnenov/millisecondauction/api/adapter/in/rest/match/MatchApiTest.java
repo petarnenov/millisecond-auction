@@ -2,6 +2,7 @@ package io.github.petarnenov.millisecondauction.api.adapter.in.rest.match;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import io.github.petarnenov.millisecondauction.api.adapter.in.rest.TestApi;
@@ -34,6 +35,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -131,6 +133,60 @@ class MatchApiTest {
     // Otherwise the order of the seats would pass for the order of the engine.
     assertNotEquals(
         List.of(1, 2, 3, 4), standings.stream().map(place -> place.get("seat")).toList());
+  }
+
+  @Test
+  void answersTheHashOfEveryStrategyInTheOrderOfTheSeats() {
+    var expected = houseCodes().stream().map(MatchClient::codeHashOf).toList();
+
+    assertEquals(expected, report.get("codeHashes"));
+  }
+
+  @Test
+  void answersNoCodeWithTheReport() {
+    var answer = client.match(matchId).body();
+
+    houseCodes().stream()
+        .flatMap(String::lines)
+        .map(String::strip)
+        .filter(line -> line.length() > 8)
+        .forEach(line -> assertFalse(answer.contains(line), line));
+  }
+
+  @Test
+  void keepsTheCodeHashesOutOfTheEvents() {
+    var events = String.join(" ", lines);
+
+    assertFalse(events.contains("codeHashes"));
+    houseCodes().forEach(code -> assertFalse(events.contains(MatchClient.codeHashOf(code))));
+  }
+
+  @Test
+  void answersEqualHashesForEqualCodeBeyondAscii() {
+    // Characters of two, three and four bytes in UTF-8, in a comment.
+    var beyondAscii =
+        Character.toString(0xE9) + Character.toString(0x20AC) + Character.toString(0x1F600);
+    var code = MatchClient.resourceText("/strategies/house/greedy.js") + "// " + beyondAscii;
+    var first = savedCode("accented", code);
+    var second = savedCode("accented again", code);
+
+    var equal = client.start(List.of(first, second), SEED, Fee.NONE);
+
+    var hash = MatchClient.codeHashOf(code);
+    assertEquals(List.of(hash, hash), client.awaitEnd(equal).get("codeHashes"));
+  }
+
+  private static String savedCode(String name, String code) {
+    var response = api.save(name, code);
+    assertEquals(201, response.statusCode(), response.body());
+    return (String) api.object(response).get("versionId");
+  }
+
+  /** The code of the house bots as they are seated in the match, seat 1 first. */
+  private static List<String> houseCodes() {
+    return Stream.of("chaos", "miser", "sniper", "greedy")
+        .map(name -> MatchClient.resourceText("/strategies/house/" + name + ".js"))
+        .toList();
   }
 
   @Test

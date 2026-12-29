@@ -1,3 +1,5 @@
+import './bot.css';
+
 const SHAPES = [
   'M0-5A5 5 0 1 1 0 5A5 5 0 1 1 0-5Z',
   'M-4.5-4.5H4.5V4.5H-4.5Z',

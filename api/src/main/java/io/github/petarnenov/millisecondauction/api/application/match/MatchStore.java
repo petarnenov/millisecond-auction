@@ -1,6 +1,7 @@
 package io.github.petarnenov.millisecondauction.api.application.match;
 
 import io.github.petarnenov.millisecondauction.api.domain.match.MatchReport;
+import io.github.petarnenov.millisecondauction.api.domain.match.MatchStatus;
 import io.github.petarnenov.millisecondauction.engine.event.EventLog;
 import io.github.petarnenov.millisecondauction.engine.standings.Standings;
 import java.util.List;
@@ -26,6 +27,8 @@ public interface MatchStore {
   void recordStandings(UUID matchId, Standings standings);
 
   Optional<MatchReport> find(UUID matchId);
+
+  Optional<MatchStatus> statusOf(UUID matchId);
 
   /** The stored lines from that sequence number on, in order, without their line ends. */
   List<String> eventLines(UUID matchId, long fromSequence);

@@ -16,7 +16,6 @@ final class FakeMatchStore implements MatchStore {
   MatchStatus status;
   UUID matchId;
   EventLog appended;
-  MatchReport report;
   List<String> storedLines = List.of();
   RuntimeException finishFailure;
   RuntimeException voidFailure;
@@ -74,7 +73,12 @@ final class FakeMatchStore implements MatchStore {
 
   @Override
   public Optional<MatchReport> find(UUID matchId) {
-    return Optional.ofNullable(report);
+    throw new UnsupportedOperationException("no use case under test loads a whole report");
+  }
+
+  @Override
+  public Optional<MatchStatus> statusOf(UUID matchId) {
+    return Optional.ofNullable(status);
   }
 
   @Override

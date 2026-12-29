@@ -11,6 +11,7 @@ const NEW_MATCH = {
   thinkingFee: { credits: 0, instructions: 1 },
 };
 
+const CODE_HASHES = ['0123456789abcdef'.repeat(4), 'f'.repeat(64)];
 const answers = (response: Response) => fetch.mockResolvedValue(response);
 const UNAVAILABLE = { kind: 'unavailable' };
 
@@ -57,13 +58,18 @@ describe.each(OPERATIONS)('%s', (_, call) => {
 });
 
 test('reads the status at the encoded address of the match', async () => {
-  answers(json({ matchId: 'm', status: 'FINISHED' }));
+  const report = {
+    matchId: 'm',
+    status: 'FINISHED',
+    codeHashes: CODE_HASHES,
+  };
+  answers(json(report));
 
   const answer = await readStatus('a/b?c', signal);
 
   expect(answer).toEqual({
     kind: 'ok',
-    value: { matchId: 'm', status: 'FINISHED' },
+    value: report,
   });
   expect(fetch).toHaveBeenCalledWith('/api/matches/a%2Fb%3Fc', { signal });
 });
@@ -73,9 +79,16 @@ test.each([
   'text',
   {},
   { matchId: 'm' },
-  { status: 'RUNNING' },
-  { matchId: 'm', status: 'PAUSED' },
-  { matchId: 1, status: 'RUNNING' },
+  { status: 'RUNNING', codeHashes: CODE_HASHES },
+  { matchId: 'm', status: 'PAUSED', codeHashes: CODE_HASHES },
+  { matchId: 1, status: 'RUNNING', codeHashes: CODE_HASHES },
+  { matchId: 'm', status: 'RUNNING' },
+  { matchId: 'm', status: 'RUNNING', codeHashes: 'f'.repeat(64) },
+  { matchId: 'm', status: 'RUNNING', codeHashes: ['f'.repeat(63)] },
+  { matchId: 'm', status: 'RUNNING', codeHashes: ['f'.repeat(65)] },
+  { matchId: 'm', status: 'RUNNING', codeHashes: ['F'.repeat(64)] },
+  { matchId: 'm', status: 'RUNNING', codeHashes: ['g'.repeat(64)] },
+  { matchId: 'm', status: 'RUNNING', codeHashes: ['f'.repeat(64), null] },
 ])('takes the status body %j as unavailable', async (body) => {
   answers(json(body));
 

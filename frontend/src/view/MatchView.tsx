@@ -1,3 +1,4 @@
+import { ArenaPanel } from '../arena/ArenaPanel';
 import { useMatch } from '../feed/useMatch';
 import type { Scene } from '../match/scene';
 import { Headline } from './Headline';
@@ -8,7 +9,7 @@ import { StandingsTable } from './StandingsTable';
 import './view.css';
 
 export function MatchView({ matchId }: { readonly matchId: string }) {
-  const { scene, state } = useMatch(matchId);
+  const { scene, state, codeHashes } = useMatch(matchId);
   const { format, bots } = scene;
 
   return (
@@ -16,7 +17,10 @@ export function MatchView({ matchId }: { readonly matchId: string }) {
       <Headline scene={scene} state={state} />
       {format && (
         <>
-          <StandingsTable bots={bots} />
+          <div className="overview">
+            <ArenaPanel scene={scene} codeHashes={codeHashes} />
+            <StandingsTable bots={bots} />
+          </div>
           <div className="charts">
             <LineChart
               name="Credits per round"

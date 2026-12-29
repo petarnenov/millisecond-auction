@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import io.github.petarnenov.millisecondauction.api.application.live.EventStream;
 import io.github.petarnenov.millisecondauction.api.application.live.LiveMatches;
 import io.github.petarnenov.millisecondauction.api.domain.match.InvalidMatchException;
-import io.github.petarnenov.millisecondauction.api.domain.match.MatchReport;
 import io.github.petarnenov.millisecondauction.api.domain.match.MatchStatus;
 import java.util.ArrayList;
 import java.util.List;
@@ -68,13 +67,13 @@ class WatchMatchTest {
   @ParameterizedTest
   @ValueSource(strings = {"VOID", "RUNNING"})
   void refusesAMatchWithoutAFeedAndWithoutAStoredLog(String status) {
-    matches.report = new MatchReport(MATCH, MatchStatus.valueOf(status), List.of());
+    matches.status = MatchStatus.valueOf(status);
 
     assertThrows(EventsUnavailableException.class, () -> watchMatch.watch(MATCH, 1));
   }
 
   private void stored(String... lines) {
-    matches.report = new MatchReport(MATCH, MatchStatus.FINISHED, List.of());
+    matches.status = MatchStatus.FINISHED;
     matches.storedLines = List.of(lines);
   }
 

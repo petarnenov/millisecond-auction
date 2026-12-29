@@ -22,7 +22,11 @@ const api =
     if (url === '/api/strategies') {
       return json([{ origin: 'HOUSE', versionId: 'a', name: 'Alpha' }]);
     }
-    return json({ matchId: 'new-match', status: 'RUNNING' });
+    return json({
+      matchId: 'new-match',
+      status: 'RUNNING',
+      codeHashes: ['1'.repeat(64), '2'.repeat(64)],
+    });
   };
 
 const server = { route: api(json({})) };

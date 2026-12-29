@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import type { DecisionFailure } from '../match/matchEvent';
 import type { Bid, RoundRecord } from '../match/scene';
-import { BotLabel } from './BotMark';
+import { BotLabel } from '../bot/BotMark';
 
 const FAILURE_TEXTS: Record<DecisionFailure, string> = {
   INVALID_OUTPUT: 'No bid: invalid output',

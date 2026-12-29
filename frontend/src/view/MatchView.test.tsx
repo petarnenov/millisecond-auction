@@ -5,6 +5,7 @@ import type { DecisionFailure, MatchEvent } from '../match/matchEvent';
 import { MatchView } from './MatchView';
 
 const MATCH_ID = '00000000-0000-0000-0000-000000000001';
+const CODE_HASHES = ['1'.repeat(64), '2'.repeat(64)];
 
 type WithoutHeader<E> = E extends unknown
   ? Omit<E, 'match' | 'sequence'>
@@ -156,7 +157,9 @@ type Route = (request: Request) => Response | Promise<Response>;
 const statusRoute =
   (status: string): Route =>
   () =>
-    new Response(JSON.stringify({ matchId: MATCH_ID, status }));
+    new Response(
+      JSON.stringify({ matchId: MATCH_ID, status, codeHashes: CODE_HASHES }),
+    );
 
 /** Replaces fetch, WebSocket, the animation frames and the timers. */
 function fakeBrowser() {
@@ -369,9 +372,7 @@ describe('who is winning', () => {
     browser.api.route = ({ url }) =>
       url.includes('/events')
         ? new Response(LINES.join('\n') + '\n')
-        : new Response(
-            JSON.stringify({ matchId: MATCH_ID, status: 'FINISHED' }),
-          );
+        : statusRoute('FINISHED')({ url, signal: undefined });
 
     await show();
     await browser.settle();
@@ -411,6 +412,22 @@ describe('who is winning', () => {
 
     expect(says('The events of this match cannot be read.')).toBe(true);
   });
+});
+
+test('keeps the tables when the arena cannot be shown', async () => {
+  // jsdom answers no media query and has no WebGL, so the arena fails here.
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  await showMatch(SHORT_MATCH);
+  await act(() => vi.dynamicImportSettled());
+
+  expect(
+    screen.getByText(
+      'The 3D arena cannot be shown here. The tables show the whole match.',
+    ),
+  ).toBeTruthy();
+  expect(rows(STANDINGS)).toHaveLength(2);
+  expect(table(JOBS)).toBeTruthy();
+  expect(table(ROUNDS)).toBeTruthy();
 });
 
 describe('standings', () => {

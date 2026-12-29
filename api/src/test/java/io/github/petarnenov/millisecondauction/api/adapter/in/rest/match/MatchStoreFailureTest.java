@@ -39,7 +39,12 @@ class MatchStoreFailureTest {
 
       var matchId = client.start(List.of(greedy, greedy), 1, Fee.NONE);
 
-      assertEquals(Map.of("matchId", matchId, "status", "VOID"), client.awaitEnd(matchId));
+      var greedyHash =
+          MatchClient.codeHashOf(MatchClient.resourceText("/strategies/house/greedy.js"));
+      var voided =
+          Map.of(
+              "matchId", matchId, "status", "VOID", "codeHashes", List.of(greedyHash, greedyHash));
+      assertEquals(voided, client.awaitEnd(matchId));
       var events = "SELECT count(*)::text FROM match_events";
       var standings = "SELECT count(credits)::text FROM match_seats";
       assertEquals(List.of("0"), database.column(events));

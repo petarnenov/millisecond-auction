@@ -46,11 +46,19 @@ export interface Failure {
   readonly reason: DecisionFailure;
 }
 
+export interface Fee {
+  readonly seat: number;
+  readonly amount: number;
+}
+
 export interface RoundRecord {
   readonly round: number;
   readonly clearingPrice: number | null;
   readonly bids: readonly Bid[];
   readonly failures: readonly Failure[];
+  readonly fees: readonly Fee[];
+  /** The seats that went bankrupt in this round. */
+  readonly bankruptcies: readonly number[];
   /** By seat, the first seat first. */
   readonly credits: readonly number[];
 }
@@ -118,7 +126,7 @@ function applyToStarted(
     case 'DEADLINE_MISSED':
       return closeProgress(scene, event, 'missed');
     case 'THINKING_FEE_CHARGED':
-      return changeCredits(scene, event.bot, -event.fee);
+      return chargeFee(scene, event);
     case 'BOT_BANKRUPT':
       return bankrupt(scene, event.bot);
     case 'MATCH_ENDED':
@@ -150,6 +158,8 @@ function enterRound(scene: Scene, round: number): Scene {
     clearingPrice: null,
     bids: [],
     failures: [],
+    fees: [],
+    bankruptcies: [],
     credits: scene.bots.map((bot) => bot.credits),
   };
   return { ...scene, round, rounds: [...scene.rounds, record] };
@@ -180,6 +190,16 @@ function changeCredits(scene: Scene, seat: number, amount: number): Scene {
   return updateRound(updateBot(scene, { ...bot, credits }), (record) => ({
     ...record,
     credits: record.credits.with(seat - 1, credits),
+  }));
+}
+
+function chargeFee(
+  scene: Scene,
+  { bot: seat, fee: amount }: EventOf<'THINKING_FEE_CHARGED'>,
+): Scene {
+  return updateRound(changeCredits(scene, seat, -amount), (record) => ({
+    ...record,
+    fees: [...record.fees, { seat, amount }],
   }));
 }
 
@@ -281,10 +301,14 @@ function bankrupt(scene: Scene, seat: number): Scene {
       jobs.set(job.id, { ...job, progress });
     }
   }
-  return updateBot(
+  const updated = updateBot(
     { ...scene, jobs },
     { ...botAt(scene, seat), bankrupt: true },
   );
+  return updateRound(updated, (record) => ({
+    ...record,
+    bankruptcies: [...record.bankruptcies, seat],
+  }));
 }
 
 function isOpenOf(progress: Progress, seat: number): boolean {
