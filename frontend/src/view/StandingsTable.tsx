@@ -1,6 +1,6 @@
 import type { Bot } from '../match/scene';
 import { standings } from '../match/standings';
-import { BotLabel } from './BotMark';
+import { BotLabel } from '../bot/BotMark';
 
 export function StandingsTable({ bots }: { readonly bots: readonly Bot[] }) {
   return (

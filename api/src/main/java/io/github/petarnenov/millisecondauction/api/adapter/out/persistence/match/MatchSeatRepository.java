@@ -24,5 +24,14 @@ interface MatchSeatRepository extends GenericRepository<MatchSeatRow, UUID> {
       """)
   void updateStanding(UUID matchId, int seat, long credits, boolean bankrupt);
 
+  @Query(
+      """
+      SELECT encode(sha256(convert_to(v.code, 'UTF8')), 'hex')
+      FROM match_seats s JOIN strategy_versions v ON v.id = s.strategy_version_id
+      WHERE s.match_id = :matchId
+      ORDER BY s.seat
+      """)
+  List<String> codeHashes(UUID matchId);
+
   List<MatchSeatRow> findByMatchId(UUID matchId);
 }

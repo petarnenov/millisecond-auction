@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
+import { effectsAt, type Effect } from '../arena/model/effects';
+import { closedRoundCount, ROUND_SECONDS } from '../arena/model/playback';
 import { parseEvent, type MatchEvent } from './matchEvent';
-import { applyEvent, emptyScene } from './scene';
+import { applyEvent, emptyScene, type RoundRecord, type Scene } from './scene';
 import { leaders, standings } from './standings';
 
 /**
@@ -178,5 +180,109 @@ describe('the start of a house match', () => {
 
     expect(finished.length).toBeGreaterThan(0);
     expect(open).toEqual([]);
+  });
+});
+
+describe('the arena over the house match', () => {
+  const lines = HOUSE_MATCH.split('\n').filter((line) => line !== '');
+  const SAMPLES_PER_SECOND = 60;
+  /** Long enough after the last round for every effect to end. */
+  const TAIL_SECONDS = 3;
+
+  const played = (scene: Scene) =>
+    scene.rounds.slice(0, closedRoundCount(scene));
+
+  const causeOf = ({
+    kind,
+    round,
+    seat,
+    bid,
+  }: Omit<Effect, 'progress' | 'strength'>) =>
+    [kind, round, seat, bid ?? '-'].join(' ');
+
+  /** Every effect that the records of the rounds call for, written down on its own. */
+  function causesIn(rounds: readonly RoundRecord[]): string[] {
+    return rounds.flatMap(({ round, bids, fees, bankruptcies }) => [
+      ...bids.flatMap(({ seat, outcome }, bid) => {
+        const resolved = {
+          won: ['dock', 'shockwave'],
+          lost: ['shatter'],
+          open: [],
+        }[outcome.kind];
+        return ['comet', ...resolved].map((kind) =>
+          [kind, round, seat, bid].join(' '),
+        );
+      }),
+      ...fees.map(({ seat }) => ['heat', round, seat, '-'].join(' ')),
+      ...bankruptcies.map((seat) => ['implosion', round, seat, '-'].join(' ')),
+    ]);
+  }
+
+  /** The causes of every effect seen at any sampled time of the playback. */
+  function causesSeen(log: readonly string[]): string[] {
+    const rounds = played(replay(log));
+    const match = { rounds, startingCredits: 1000 };
+    const seconds = rounds.length * ROUND_SECONDS + TAIL_SECONDS;
+    const seen = new Set<string>();
+    for (let sample = 0; sample <= seconds * SAMPLES_PER_SECOND; sample += 1) {
+      const now = effectsAt(match, sample / SAMPLES_PER_SECOND, 'full');
+      const causes = now.map(causeOf);
+      expect(new Set(causes).size).toBe(causes.length);
+      causes.forEach((cause) => seen.add(cause));
+    }
+    return [...seen].toSorted();
+  }
+
+  test('shows exactly one effect for each cause of its closed rounds', () => {
+    const rounds = played(replay(lines));
+    const expected = causesIn(rounds).toSorted();
+
+    expect(new Set(expected.map((cause) => cause.split(' ')[0]))).toEqual(
+      new Set(['comet', 'dock', 'shockwave', 'shatter', 'heat', 'implosion']),
+    );
+    expect(causesSeen(lines)).toEqual(expected);
+  });
+
+  test('shows nothing of the round that is still open', () => {
+    const scene = replay(lines);
+    const open = scene.rounds.at(-1);
+
+    expect(open?.bids).not.toEqual([]);
+    expect(
+      causesSeen(lines).filter(
+        (cause) => cause.split(' ')[1] === String(open?.round),
+      ),
+    ).toEqual([]);
+  });
+
+  /** The lines of round 4 that are removed, and the effects that go with them. */
+  test.each<[string, readonly number[], readonly string[]]>([
+    ['the fee of bot 2', [56], ['heat 4 2 -']],
+    ['the bankruptcy of bot 4', [59], ['implosion 4 4 -']],
+    ['the loss of bot 3', [53], ['shatter 4 3 1']],
+    ['the first win of bot 4', [49], ['dock 4 4 2', 'shockwave 4 4 2']],
+  ])('loses only its effects without %s', (_, removed, gone) => {
+    const without = lines.filter((_, index) => !removed.includes(index + 1));
+    const all = causesSeen(lines);
+
+    expect(all).toEqual(expect.arrayContaining([...gone]));
+    expect(causesSeen(without)).toEqual(
+      all.filter((cause) => !gone.includes(cause)),
+    );
+  });
+
+  test('loses the comet with its submitted bid', () => {
+    // Lines 44 and 53 are the only bid of bot 3 in round 4 and its outcome.
+    const without = lines.filter((_, index) => ![44, 53].includes(index + 1));
+
+    const round4OfBot3 = (causes: readonly string[]) =>
+      causes.filter((cause) => /^\w+ 4 3 /.test(cause));
+
+    expect(round4OfBot3(causesSeen(lines))).toContain('comet 4 3 1');
+    expect(
+      round4OfBot3(causesSeen(without)).filter(
+        (cause) => !cause.startsWith('heat'),
+      ),
+    ).toEqual([]);
   });
 });

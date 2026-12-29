@@ -42,10 +42,11 @@ function sceneOf(lines: readonly string[]) {
 }
 
 const SCENE = sceneOf(LINES);
+const CODE_HASHES = ['1'.repeat(64), '2'.repeat(64)];
 
 const report = (status: MatchStatus): Answer<MatchReport> => ({
   kind: 'ok',
-  value: { matchId: MATCH_ID, status },
+  value: { matchId: MATCH_ID, status, codeHashes: CODE_HASHES },
 });
 
 const log = (lines: readonly string[]): Answer<readonly string[]> => ({
@@ -121,7 +122,15 @@ describe('choice of the source', () => {
     expect(feed.snapshot()).toEqual({
       scene: emptyScene(),
       state: 'connecting',
+      codeHashes: [],
     });
+  });
+
+  test('gives the code hashes of the report with what the source publishes next', async () => {
+    await start();
+    sources.socket().listener.onOpen();
+
+    expect(feed.snapshot().codeHashes).toEqual(CODE_HASHES);
   });
 
   test('a running match comes from the socket, from the first event', async () => {
@@ -139,7 +148,11 @@ describe('choice of the source', () => {
 
     await start();
 
-    expect(feed.snapshot()).toEqual({ scene: SCENE, state: 'complete' });
+    expect(feed.snapshot()).toEqual({
+      scene: SCENE,
+      state: 'complete',
+      codeHashes: CODE_HASHES,
+    });
     expect(sources.readEvents.mock.calls[0]?.[1]).toBe(1);
     expect(sources.sockets).toEqual([]);
   });
@@ -195,7 +208,11 @@ describe('choice of the source', () => {
     await wait(500);
 
     expect(sources.readStatus).toHaveBeenCalledTimes(2);
-    expect(feed.snapshot()).toEqual({ scene: SCENE, state: 'complete' });
+    expect(feed.snapshot()).toEqual({
+      scene: SCENE,
+      state: 'complete',
+      codeHashes: CODE_HASHES,
+    });
   });
 
   test('parses the lines with the match ID of the status answer', async () => {
@@ -248,7 +265,11 @@ describe('resume', () => {
     sources.socket().listener.onEnd('complete');
 
     expect(sequences()).toEqual([1, 7]);
-    expect(feed.snapshot()).toEqual({ scene: SCENE, state: 'complete' });
+    expect(feed.snapshot()).toEqual({
+      scene: SCENE,
+      state: 'complete',
+      codeHashes: CODE_HASHES,
+    });
   });
 
   test('drops events that were already applied', async () => {
@@ -288,7 +309,11 @@ describe('resume', () => {
 
     expect(sources.readEvents.mock.calls[0]?.[1]).toBe(7);
     expect(sources.sockets).toHaveLength(1);
-    expect(feed.snapshot()).toEqual({ scene: SCENE, state: 'complete' });
+    expect(feed.snapshot()).toEqual({
+      scene: SCENE,
+      state: 'complete',
+      codeHashes: CODE_HASHES,
+    });
   });
 
   test('a gap in the events read is read again and not shown', async () => {
@@ -303,7 +328,11 @@ describe('resume', () => {
     await wait(500);
 
     expect(sources.readEvents.mock.calls[1]?.[1]).toBe(4);
-    expect(feed.snapshot()).toEqual({ scene: SCENE, state: 'complete' });
+    expect(feed.snapshot()).toEqual({
+      scene: SCENE,
+      state: 'complete',
+      codeHashes: CODE_HASHES,
+    });
   });
 
   test('waits 500 ms, doubles up to 5 s and starts over after an event', async () => {
@@ -350,7 +379,11 @@ describe('closed sources', () => {
       closed.listener.onOpen();
       closed.listener.onLine(LINES[0] ?? '');
 
-      expect(feed.snapshot()).toEqual({ scene: emptyScene(), state: 'lost' });
+      expect(feed.snapshot()).toEqual({
+        scene: emptyScene(),
+        state: 'lost',
+        codeHashes: CODE_HASHES,
+      });
       expect(vi.getTimerCount()).toBe(1);
     },
   );
@@ -428,6 +461,7 @@ describe('closed sources', () => {
       expect(feed.snapshot()).toEqual({
         scene: emptyScene(),
         state: 'connecting',
+        codeHashes: CODE_HASHES,
       });
       expect(vi.getTimerCount()).toBe(0);
     },

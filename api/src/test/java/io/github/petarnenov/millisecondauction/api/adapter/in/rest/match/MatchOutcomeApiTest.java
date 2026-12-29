@@ -78,18 +78,34 @@ class MatchOutcomeApiTest {
     var voided = client.start(List.of(stuck, greedy), 1, Fee.NONE);
     var waiting = client.start(List.of(greedy, greedy), 1, Fee.NONE);
 
+    var stuckHash = codeHashOfResource("/strategies/match/uncancellable.js");
+    var greedyHash = codeHashOfResource("/strategies/house/greedy.js");
+    var voidedHashes = List.of(stuckHash, greedyHash);
+
+    assertEquals(
+        reportWithoutResult(voided, "RUNNING", voidedHashes), api.object(client.match(voided)));
+    assertEquals(
+        reportWithoutResult(waiting, "RUNNING", List.of(greedyHash, greedyHash)),
+        api.object(client.match(waiting)));
     for (var matchId : List.of(voided, waiting)) {
-      assertEquals(
-          Map.of("matchId", matchId, "status", "RUNNING"), api.object(client.match(matchId)));
       client.assertEventsUnavailable(client.events(matchId, ""));
     }
-    assertEquals(Map.of("matchId", voided, "status", "VOID"), client.awaitEnd(voided));
+    assertEquals(reportWithoutResult(voided, "VOID", voidedHashes), client.awaitEnd(voided));
     for (var accepted : List.of("application/json", "application/x-ndjson", "*/*")) {
       var request = api.request("/api/matches/" + voided + "/events").header("Accept", accepted);
       client.assertEventsUnavailable(api.send(request));
     }
     assertNothingStoredOf(voided);
     assertEquals("FINISHED", client.awaitEnd(waiting).get("status"));
+  }
+
+  private static String codeHashOfResource(String resource) {
+    return MatchClient.codeHashOf(MatchClient.resourceText(resource));
+  }
+
+  private static Map<String, Object> reportWithoutResult(
+      String matchId, String status, List<String> codeHashes) {
+    return Map.of("matchId", matchId, "status", status, "codeHashes", codeHashes);
   }
 
   private static void assertNothingStoredOf(String matchId) throws SQLException {

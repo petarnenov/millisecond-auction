@@ -1,4 +1,4 @@
-import { hasText, jsonPost, request, type Reply } from './http';
+import { field, hasText, jsonPost, request, type Reply } from './http';
 
 export type MatchStatus = 'RUNNING' | 'FINISHED' | 'VOID';
 
@@ -7,6 +7,8 @@ export type Answer<T> = Reply<T, 'notFound'>;
 export interface MatchReport {
   readonly matchId: string;
   readonly status: MatchStatus;
+  /** The SHA-256 of the strategy code of each seat, the first seat first. */
+  readonly codeHashes: readonly string[];
 }
 
 export interface NewMatch {
@@ -19,6 +21,8 @@ export interface NewMatch {
 }
 
 const STATUSES: readonly MatchStatus[] = ['RUNNING', 'FINISHED', 'VOID'];
+
+const CODE_HASH = /^[0-9a-f]{64}$/;
 
 // A refused ID or sequence number names no match that could be read.
 const NO_SUCH_MATCH = new Map([
@@ -83,5 +87,14 @@ function matchUrl(matchId: string): string {
 function toReport(body: unknown): MatchReport | undefined {
   if (!hasText(body, 'matchId') || !hasText(body, 'status')) return undefined;
   const status = STATUSES.find((known) => known === body.status);
-  return status && { matchId: body.matchId, status };
+  const codeHashes = toCodeHashes(field(body, 'codeHashes'));
+  return status && codeHashes && { matchId: body.matchId, status, codeHashes };
+}
+
+function toCodeHashes(value: unknown): readonly string[] | undefined {
+  return Array.isArray(value) && value.every(isCodeHash) ? value : undefined;
+}
+
+function isCodeHash(value: unknown): value is string {
+  return typeof value === 'string' && CODE_HASH.test(value);
 }

@@ -2,6 +2,7 @@ package io.github.petarnenov.millisecondauction.api.adapter.in.websocket.match;
 
 import static io.github.petarnenov.millisecondauction.api.adapter.in.websocket.match.StreamClient.Closed.COMPLETE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -150,6 +151,24 @@ class MatchStreamTest {
 
       assertEquals(COMPLETE, viewer.awaitClose());
       assertEquals(stream.restLines(matchId), viewer.lines());
+    }
+  }
+
+  @Test
+  void sendsNoCodeHashWithTheEventsOfARunningMatch() {
+    var matchId = stream.matchHeldAt(HELD_ROUND);
+    var report = stream.api.object(stream.api.get("/api/matches/" + matchId));
+    var hashes = (List<?>) report.get("codeHashes");
+    assertEquals(4, hashes.size());
+
+    try (var viewer = stream.watch(matchId, "")) {
+      stream.gate().openAll();
+
+      assertEquals(COMPLETE, viewer.awaitClose());
+      var events = String.join(" ", viewer.lines());
+      assertTrue(events.contains("\"type\":\"MATCH_ENDED\""));
+      assertFalse(events.contains("codeHashes"));
+      hashes.forEach(hash -> assertFalse(events.contains(hash.toString())));
     }
   }
 

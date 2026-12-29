@@ -2,7 +2,6 @@ package io.github.petarnenov.millisecondauction.api.application.match;
 
 import io.github.petarnenov.millisecondauction.api.application.store.UsesStore;
 import io.github.petarnenov.millisecondauction.api.domain.match.InvalidMatchException;
-import io.github.petarnenov.millisecondauction.api.domain.match.MatchReport;
 import io.github.petarnenov.millisecondauction.api.domain.match.MatchStatus;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
@@ -25,8 +24,8 @@ public class ReadEventLog {
     if (fromSequence < 1) {
       throw new InvalidMatchException("a sequence number starts at 1");
     }
-    MatchReport match = matches.find(matchId).orElseThrow(UnknownMatchException::new);
-    if (match.status() != MatchStatus.FINISHED) {
+    MatchStatus status = matches.statusOf(matchId).orElseThrow(UnknownMatchException::new);
+    if (status != MatchStatus.FINISHED) {
       throw new EventsUnavailableException();
     }
     return matches.eventLines(matchId, fromSequence);

@@ -1,4 +1,4 @@
-import { BotLabel, BotShape, botName } from './BotMark';
+import { BotLabel, BotShape, botName } from '../bot/BotMark';
 
 export interface Point {
   readonly round: number;

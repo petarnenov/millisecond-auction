@@ -76,7 +76,13 @@ final class JdbcMatchStore implements MatchStore {
   public Optional<MatchReport> find(UUID matchId) {
     return matches
         .findById(matchId)
-        .map(row -> new MatchReport(matchId, row.status(), placesOf(row)));
+        .map(row ->
+            new MatchReport(matchId, row.status(), placesOf(row), seats.codeHashes(matchId)));
+  }
+
+  @Override
+  public Optional<MatchStatus> statusOf(UUID matchId) {
+    return matches.findById(matchId).map(MatchRow::status);
   }
 
   @Override

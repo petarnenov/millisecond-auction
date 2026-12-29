@@ -10,11 +10,12 @@ import java.util.UUID;
 @Serdeable
 // The generated serializers do not compile under -Werror.
 @SerdeableGenerated(skip = true)
-record MatchResponse(UUID matchId, MatchStatus status, List<StandingResponse> standings) {
+record MatchResponse(
+    UUID matchId, MatchStatus status, List<StandingResponse> standings, List<String> codeHashes) {
 
   static MatchResponse of(MatchReport report) {
     List<StandingResponse> standings =
         report.standings().stream().map(StandingResponse::of).toList();
-    return new MatchResponse(report.matchId(), report.status(), standings);
+    return new MatchResponse(report.matchId(), report.status(), standings, report.codeHashes());
   }
 }

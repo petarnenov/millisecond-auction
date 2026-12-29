@@ -311,6 +311,54 @@ test('a thinking fee is charged in the bot and in the round', () => {
   expect(scene.rounds.at(-1)?.credits).toEqual([100, 93]);
 });
 
+describe('what the arena reads of a round', () => {
+  const log: readonly Body[] = [
+    started(3),
+    charged(1, 2, 7),
+    charged(1, 1, 3),
+    bankrupted(1, 3),
+    cleared(2, 1),
+    charged(3, 1, 4),
+    bankrupted(3, 2),
+  ];
+
+  test('keeps the fees and the bankruptcies of each round', () => {
+    const rounds = sceneOf(log).rounds.map((record) => [
+      record.fees,
+      record.bankruptcies,
+    ]);
+
+    expect(rounds).toEqual([
+      [
+        [
+          { seat: 2, amount: 7 },
+          { seat: 1, amount: 3 },
+        ],
+        [3],
+      ],
+      [[], []],
+      [[{ seat: 1, amount: 4 }], [2]],
+    ]);
+  });
+
+  test('has neither without their events', () => {
+    const [round] = sceneOf([started(), cleared(1, 1)]).rounds;
+
+    expect(round).toMatchObject({ fees: [], bankruptcies: [] });
+  });
+
+  test('is the same live, line by line, and in a replay', () => {
+    const events = numbered(log);
+
+    const live = events.reduce(
+      (scene, event) => applyEvent(scene, event),
+      emptyScene(),
+    );
+
+    expect(live).toEqual(sceneOf(log));
+  });
+});
+
 test('a new round starts with the credits held', () => {
   const scene = sceneOf([started(), charged(1, 1, 7), cleared(2, 1)]);
 

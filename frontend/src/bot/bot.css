@@ -1,0 +1,42 @@
+.bot-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  white-space: nowrap;
+}
+
+.mark {
+  fill: var(--bot);
+}
+
+.bot-1 {
+  --bot: #338ced;
+}
+
+.bot-2 {
+  --bot: #e76624;
+}
+
+.bot-3 {
+  --bot: #00a888;
+}
+
+.bot-4 {
+  --bot: #d28e05;
+}
+
+.bot-5 {
+  --bot: #e24d8b;
+}
+
+.bot-6 {
+  --bot: #0aac23;
+}
+
+.bot-7 {
+  --bot: #9887ef;
+}
+
+.bot-8 {
+  --bot: #eb6263;
+}
