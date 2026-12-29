@@ -5,7 +5,7 @@ user-invocable: false
 globs: []
 ---
 
-RULEBOOK: ma-micronaut-tests@2026-12-28.2
+RULEBOOK: ma-micronaut-tests@2026-12-29.1
 
 # Test rules
 
@@ -36,6 +36,7 @@ the coverage tool, is recorded by the run that creates it.
 - **§T2.9 (P2)** One behavior per test and explicit expected values. Use parameterized tests for input matrices and near-misses for multi-condition rules.
 - **§T2.10 (P2)** When a check counts or reads evidence (logs, rows, events), fail it if the read itself fails; never let a masked error or an empty read pass as a zero count.
 - **§T2.11 (P3)** Tests without meaningful assertions and tests depending on external infrastructure do not count toward coverage.
+- **§T2.12** (P1) When a sandbox denial test aims at a file, module, port or other target, make that target valid and reachable without the guard, so that a missing or broken target cannot pass as a refusal (K01).
 
 ## §T3. Determinism and isolation
 

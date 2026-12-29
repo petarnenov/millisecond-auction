@@ -5,7 +5,7 @@ user-invocable: false
 globs: []
 ---
 
-RULEBOOK: ma-micronaut@2026-12-28.2
+RULEBOOK: ma-micronaut@2026-12-29.1
 
 # Production rules
 
@@ -93,6 +93,7 @@ component, versions, commands and open facts are in `.claude/skills/ma.loop/refe
 - **§K9.1 (P1)** Add a dependency only for a criterion that needs it, justify it in the change description, update the lockfile or version catalog, and check license and advisories.
 - **§K9.2 (P1)** A new runtime dependency of the auction engine or the bot runner is a user decision: the engine stays pure and the runner's attack surface stays small.
 - **§K9.3 (P2)** Vendor libraries stay inside the adapter that needs them (§K1.5); GraalJS stays inside the runner.
+- **§K9.4** (P2) Before a design relies on a default, limit or lifecycle behavior of a library, confirm it in the sources or documentation of the exact version the build resolves and cite the place in the plan (K02).
 
 ## §K10. Observability
 
