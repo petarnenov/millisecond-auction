@@ -21,8 +21,12 @@ public record MatchSetup(List<UUID> strategyVersionIds, long seed, ThinkingFeeRa
     if (strategyVersionIds.size() < MIN_BOTS || strategyVersionIds.size() > MAX_BOTS) {
       throw new InvalidMatchException("the number of bots is out of range");
     }
-    requireWithin(seed, -MAX_SAFE_INTEGER);
+    requireSafeSeed(seed);
     Objects.requireNonNull(thinkingFee, "thinkingFee");
+  }
+
+  public static void requireSafeSeed(long seed) {
+    requireWithin(seed, -MAX_SAFE_INTEGER);
   }
 
   public static ThinkingFeeRate thinkingFee(long credits, long instructions) {

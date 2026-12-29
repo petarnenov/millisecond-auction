@@ -2,8 +2,8 @@
 
 Verified from repository files on 2026-12-29. The repository holds `INTENT.md`, this delivery package, the auction
 engine, the bot runner with its protocol and a building skeleton of the rest: a Gradle build with four Java modules and
-one npm project; the API has a PostgreSQL schema, the operations of strategies and practice matches and the live event
-stream, and the frontend shows a live or finished match in a 3D arena, on a timeline and in plain tables and has a strategy
+one npm project; the API has a PostgreSQL schema, the operations of strategies, practice matches, tournaments and the
+leaderboard and the live event stream, and the frontend shows a live or finished match in a 3D arena, on a timeline and in plain tables and has a strategy
 editor. Docker Compose runs all of it locally. No CI workflow exists. Everything marked "planned" is a proposal of
 `INTENT.md`, not a working fact. The first run that adds a component replaces the matching planned row or `TODO(target)`
 with the verified fact and its source file.
@@ -19,11 +19,11 @@ with the verified fact and its source file.
 | Component      | Directory     | Package      | Role                                                                                                  | Status   |
 | -------------- | ------------- | ------------ | ----------------------------------------------------------------------------------------------------- | -------- |
 | Auction engine | `engine/`     | `.engine`    | pure Java module without Micronaut: rounds, clearing price, fees, seeded ties, event log, standings   | built    |
-| API            | `api/`        | `.api`       | Micronaut service: strategies, matches, tournaments, leaderboard, event log, WebSocket streaming      | runner adapter, house bots, house match command, strategy and match operations and live event stream built; tournaments and leaderboard planned |
+| API            | `api/`        | `.api`       | Micronaut service: strategies, matches, tournaments, leaderboard, event log, WebSocket streaming      | runner adapter, house bots, house match command, strategy, match, tournament and leaderboard operations and live event stream built |
 | Runner protocol | `runner-protocol/` | `.runnerprotocol` | strategy contract types and the messages between the API and the bot runner                  | built    |
 | Bot runner     | `bot-runner/` | `.botrunner` | separate process that executes strategies; no network, no secrets, no database, CPU and memory limits | process and container with limits built |
 | React app      | `frontend/`   | none         | editor, live arena, replay; one reducer turns events into scene state                                 | event reducer, event feed, plain 2D view, 3D arena, replay and strategy editor built |
-| PostgreSQL     | `api/src/main/resources/db/migration/` | none | behind the API only                                                                      | schema of strategies, matches and events built; the local run brings the server |
+| PostgreSQL     | `api/src/main/resources/db/migration/` | none | behind the API only                                                                      | schema of strategies, matches, events and tournaments built; the local run brings the server |
 
 - Dependencies between modules: `api` depends on `engine` and `runner-protocol`, `bot-runner` on `runner-protocol`. No
   module depends on `bot-runner`; the API tests and the house match command start its installed distribution as a
@@ -139,8 +139,8 @@ From INTENT §9 unless noted:
 
 ## Contracts
 
-- Planned REST operations: the table of INTENT §8. The strategy and match operations and the live event stream exist, see
-  "Strategies and database", "Matches" and "Live event stream".
+- The REST operations and the live event stream of INTENT §8 exist, see "Strategies and database", "Matches",
+  "Tournaments and leaderboard" and "Live event stream".
 - Strategy contract: INTENT §5, as Java types in `.runnerprotocol.strategy`.
 - Runner protocol, version 2, written by `RequestCodec` and `ResponseCodec` in `.runnerprotocol.message`: one connection to
   a Unix domain socket carries one request and one response. Numbers are big-endian; a text is its length in UTF-16 units
@@ -271,6 +271,40 @@ From INTENT §9 unless noted:
   - Every match without a result is `VOID`, whatever the cause, and one API process per database is assumed.
   - The tie of the GraalJS version and the limits to the engine version is a test.
   - The standings are stored with the match and name the strategy version, not the strategy.
+
+## Tournaments and leaderboard
+
+| Operation | Answer |
+| --------- | ------ |
+| `POST /api/tournaments` `{strategyVersionIds, seed, thinkingFee: {credits, instructions}}` | 201 `{tournamentId}` as soon as the tournament and all its matches are stored; they are played afterwards |
+| `GET /api/tournaments/{id}` | 200 `{tournamentId, status, strategyVersionIds, seed, thinkingFee, matches}`; `status` is `RUNNING` while one of its matches is, else `FINISHED`; each match has `matchId`, `status`, `seed`, `strategyVersionIds` in seat order and `winners`, version IDs that are empty unless the match is `FINISHED` with a solvent bot |
+| `GET /api/leaderboard` | 200, the highest rating first: `strategyId`, `name`, `origin`, `versionId`, `versionNumber`, `rating`, `history` with `tournamentId` and `rating`, the oldest tournament first |
+
+- 2 to 8 different version IDs; seed and fee have the ranges of a match. Every pair plays one match of two bots, in the
+  order of the circle method (`RoundRobin`), and the earlier participant of the request has seat 1.
+- The match seeds come from one `java.util.Random` made from the tournament seed, `nextLong() >>> 11` per match in schedule
+  order. The answer of `GET /api/tournaments/{id}` holds the body that repeats the tournament; its logs are identical, apart
+  from the match IDs, for the same engine version and economy.
+- Tables `tournaments`, `tournament_participants` and `tournament_matches` (`V3__tournaments.sql`). The column `number` fixes
+  the order in which tournaments are rated. No rating is stored.
+- The leaderboard is calculated at every read, by one SQL statement and the class `Elo`: start 1500, factor 32, a win counts
+  1, a draw 0.5. It takes the `FINISHED` matches of tournaments without a `RUNNING` match, by tournament number and position.
+  Ratings are rounded for the answer only. Equal rounded ratings are ordered by name, then by version number.
+- When the queue refuses a match because the API is stopping, the answer is 500 although the tournament is stored; the next
+  start marks its waiting matches `VOID`.
+- Measured in the local run on 2026-12-29: 10 matches took 7 seconds and 28 matches 11 seconds.
+- Provisional choices of issue #15, pending a decision of the user:
+  - The ratings are Elo with the values above; the rating method stays open (INTENT §14).
+  - A rating belongs to a strategy version, and a tournament match is one duel per pair.
+  - The leaderboard is always calculated again from the stored results, so there is no table for ratings.
+  - 2 to 8 different versions take part, so at most 28 matches; two versions of one strategy may take part.
+  - A void match is skipped and not repeated. A version without a scored match is not listed.
+  - A match in which both bots are bankrupt is a draw.
+  - Only tournament matches are rated, and only once the tournament has ended.
+  - All matches of a tournament enter the queue at once, so practice matches started later wait for them.
+  - A stop of the API ends a running tournament; its finished matches are rated.
+  - `GET /api/tournaments/{id}`, which INTENT §8 does not list, shows the progress, the seeds and the winners.
+  - The thinking fee is a required part of the request; tournaments with different fees count towards one leaderboard.
 
 ## Live event stream
 

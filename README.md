@@ -19,6 +19,17 @@ house bots and shows it live, in a 3D arena and in tables. Under the arena you c
 or choose a round, and read why each bid of that round won or lost. The link "Write a strategy" opens the editor: change
 the sample, validate it, save it and start a practice match against the house bots you choose.
 
+Tournaments have no page yet; the API runs them. List the strategy versions, start a round-robin tournament of 2 to 8 of
+them, follow it by its `tournamentId` and read the ratings when it has ended:
+
+```sh
+curl http://localhost:8088/api/strategies
+curl -H 'Content-Type: application/json' http://localhost:8088/api/tournaments \
+  -d '{"strategyVersionIds": ["<versionId>", "<versionId>"], "seed": 1, "thinkingFee": {"credits": 1, "instructions": 1000}}'
+curl http://localhost:8088/api/tournaments/<tournamentId>
+curl http://localhost:8088/api/leaderboard
+```
+
 Stop it, keeping the stored matches and strategies:
 
 ```sh
