@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { CodeEditor } from './CodeEditor';
 import { PracticeForm } from './PracticeForm';
 import { SaveForm } from './SaveForm';
-import { SAMPLE_STRATEGY } from './sampleStrategy';
+import { openingDraft } from './starterStrategy';
 import { readDraft, writeDraft, type Draft } from './strategyDraft';
 import { TournamentForm } from './TournamentForm';
 import { useHouseBots } from './useHouseBots';
@@ -16,9 +16,7 @@ interface StrategyEditorProps {
 
 export function StrategyEditor({ onStarted, onEntered }: StrategyEditorProps) {
   const houseBots = useHouseBots();
-  const [draft, setDraft] = useState<Draft>(
-    () => readDraft() ?? { name: '', code: SAMPLE_STRATEGY },
-  );
+  const [draft, setDraft] = useState<Draft>(() => openingDraft(readDraft()));
 
   useEffect(() => {
     writeDraft(draft);

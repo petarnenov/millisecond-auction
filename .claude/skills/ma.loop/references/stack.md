@@ -466,7 +466,10 @@ winning, standings, credits and clearing price per round, jobs, and the bids of 
 - `CodeEditor.tsx` is the only file that imports Monaco. It takes JavaScript and three editor features only, and Vite
   bundles the workers without a setting. Type checking of JavaScript stays off: syntax errors and errors such as a second
   `let` of one name are underlined, unknown names are not.
-- jsdom has no canvas and no `Worker`, so the tests replace the Monaco modules. Underlining is checked in a browser.
+- A hover shows the types of `decide()`. `decideTypes.ts` repeats the contract of the runner by hand, and no test compares the
+  two. The JSDoc comment of `starterStrategy.ts` connects the code to these types, so code without it shows `any`.
+- jsdom has no canvas and no `Worker`, so the component tests replace the Monaco modules. `decideTypes.test.ts` checks the
+  hover texts with the TypeScript worker of Monaco in node. Underlining is checked in a browser.
 - The draft (name, code, saved version) lives in `sessionStorage`; without storage the page works and keeps nothing.
 - A practice match starts only when the shown name and code are the saved ones. The player has seat 1, the chosen house bots
   follow in the shown order. The match waits behind the matches that were started before it.

@@ -9,6 +9,7 @@ import {
 import { act, StrictMode } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { SAMPLE_STRATEGY } from './sampleStrategy';
+import { STARTER_STRATEGY } from './starterStrategy';
 import { StrategyEditor } from './StrategyEditor';
 
 vi.mock('monaco-editor/editor', () => ({
@@ -41,7 +42,12 @@ vi.mock('monaco-editor/features/find/register', () => ({}));
 vi.mock('monaco-editor/features/hover/register', () => ({}));
 vi.mock('monaco-editor/languages/definitions/javascript/register', () => ({}));
 vi.mock('monaco-editor/languages/features/typescript/register', () => ({
-  javascriptDefaults: { setDiagnosticsOptions: () => undefined },
+  javascriptDefaults: {
+    setDiagnosticsOptions: () => undefined,
+    getCompilerOptions: () => ({}),
+    setCompilerOptions: () => undefined,
+    addExtraLib: () => undefined,
+  },
 }));
 
 const VALID = 'The strategy is valid. It played 50 rounds without a problem.';
@@ -158,10 +164,10 @@ async function answered(name: string) {
   });
 }
 
-test('starts from the sample, without a name and without a saved version', async () => {
+test('starts from the starter strategy, without a name and without a saved version', async () => {
   await show();
 
-  expect(textbox('Strategy code').value).toBe(SAMPLE_STRATEGY);
+  expect(textbox('Strategy code').value).toBe(STARTER_STRATEGY);
   expect(textbox('Name').value).toBe('');
   expect(startButton().disabled).toBe(true);
   expect(screen.getByText(NOT_SAVED)).toBeDefined();
@@ -248,7 +254,7 @@ test.each([
       writeCode('other');
     },
     () => {
-      writeCode(SAMPLE_STRATEGY);
+      writeCode(STARTER_STRATEGY);
     },
   ],
 ])(
@@ -280,7 +286,7 @@ test('keeps Start disabled when the code was changed during the save', async () 
   });
 
   expect(startButton().disabled).toBe(true);
-  writeCode(SAMPLE_STRATEGY);
+  writeCode(STARTER_STRATEGY);
   expect(startButton().disabled).toBe(false);
 });
 
@@ -419,6 +425,18 @@ test('restores name, code and saved version after a remount', async () => {
   expect(startButton().disabled).toBe(false);
 });
 
+test('opens an untouched old sample with the starter strategy', async () => {
+  window.sessionStorage.setItem(
+    'strategyDraft',
+    JSON.stringify({ name: 'Mine', code: SAMPLE_STRATEGY }),
+  );
+
+  await show();
+
+  expect(textbox('Strategy code').value).toBe(STARTER_STRATEGY);
+  expect(textbox('Name').value).toBe('Mine');
+});
+
 test('writes and saves when the storage refuses everything', async () => {
   const refused = () => {
     throw new DOMException('refused', 'SecurityError');
@@ -426,7 +444,7 @@ test('writes and saves when the storage refuses everything', async () => {
   vi.spyOn(Storage.prototype, 'getItem').mockImplementation(refused);
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(refused);
   await show();
-  expect(textbox('Strategy code').value).toBe(SAMPLE_STRATEGY);
+  expect(textbox('Strategy code').value).toBe(STARTER_STRATEGY);
 
   writeCode('mine');
   await save();
