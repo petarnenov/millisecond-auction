@@ -5,6 +5,7 @@ import 'monaco-editor/features/hover/register';
 import 'monaco-editor/languages/definitions/javascript/register';
 import { javascriptDefaults } from 'monaco-editor/languages/features/typescript/register';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { DECIDE_TYPES } from './decideTypes';
 
 // checkJs stays off, so plain JavaScript gets syntax and early errors only.
 javascriptDefaults.setDiagnosticsOptions({
@@ -12,6 +13,12 @@ javascriptDefaults.setDiagnosticsOptions({
   noSyntaxValidation: false,
   noSuggestionDiagnostics: true,
 });
+// Without strict null checks a hover leaves out "| null".
+javascriptDefaults.setCompilerOptions({
+  ...javascriptDefaults.getCompilerOptions(),
+  strictNullChecks: true,
+});
+javascriptDefaults.addExtraLib(DECIDE_TYPES, 'ts:decide.d.ts');
 
 interface CodeEditorProps {
   /** Read once: the editor owns the text afterwards. */

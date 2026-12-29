@@ -2,6 +2,7 @@ import { cleanup, render } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { CodeEditor } from './CodeEditor';
+import { DECIDE_TYPES } from './decideTypes';
 
 interface FakeEditor {
   readonly options: Record<string, unknown>;
@@ -16,6 +17,8 @@ interface FakeEditor {
 const editors = vi.hoisted((): FakeEditor[] => []);
 // Set once at import, so the calls are kept outside the mocks that each test clears.
 const diagnostics = vi.hoisted((): unknown[] => []);
+const compilerOptions = vi.hoisted((): unknown[] => []);
+const typeLibraries = vi.hoisted((): string[] => []);
 
 vi.mock('monaco-editor/editor', () => ({
   editor: {
@@ -49,6 +52,9 @@ vi.mock('monaco-editor/languages/definitions/javascript/register', () => ({}));
 vi.mock('monaco-editor/languages/features/typescript/register', () => ({
   javascriptDefaults: {
     setDiagnosticsOptions: (options: unknown) => diagnostics.push(options),
+    getCompilerOptions: () => ({ allowJs: true }),
+    setCompilerOptions: (options: unknown) => compilerOptions.push(options),
+    addExtraLib: (content: string) => typeLibraries.push(content),
   },
 }));
 
@@ -86,6 +92,11 @@ test('asks for syntax and early errors without suggestions', () => {
       noSuggestionDiagnostics: true,
     },
   ]);
+});
+
+test('knows the types of decide() and keeps null in them', () => {
+  expect(typeLibraries).toEqual([DECIDE_TYPES]);
+  expect(compilerOptions).toEqual([{ allowJs: true, strictNullChecks: true }]);
 });
 
 test('reports a change to the latest listener without a new editor', () => {
